@@ -7,6 +7,8 @@
   the passthrough hosts; without either it lists sessions, newest first, then the totals. `--format markdown`
   gives the same as Markdown tables. No matched values appear in it.
 - `docs/spec.md` records the scope of 0.2, 0.3 and this change.
+- `PYPI.md`: a page written for PyPI (absolute links only), now the package's long description; package
+  metadata gains classifiers (tested Python versions and platforms) and Changelog, Issues and Security links.
 
 ## 0.3.1 - 2026-11-27
 

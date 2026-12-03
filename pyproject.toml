@@ -6,17 +6,25 @@ build-backend = "setuptools.build_meta"
 name = "egressguard"
 version = "0.3.1"
 description = "Local proxy that redacts or blocks secrets, PII and identity data in coding agents' non-model HTTP traffic"
-readme = "README.md"
+readme = "PYPI.md"  # the PyPI page; README.md is the GitHub page
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 authors = [{ name = "ftaakash" }]
-keywords = ["dlp", "proxy", "coding-agents", "secrets", "mitmproxy", "security"]
+keywords = ["dlp", "proxy", "coding-agents", "secrets", "mitmproxy", "security", "claude-code", "codex", "mcp"]
 classifiers = [
-    "Programming Language :: Python :: 3",
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Internet :: Proxy Servers",
     "Topic :: Security",
+    "Typing :: Typed",
 ]
 dependencies = [
     "mitmproxy>=12.3,<13",
@@ -32,7 +40,11 @@ dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
 egressguard = "egressguard.cli:main"
 
 [project.urls]
+Homepage = "https://github.com/ftaakash/agent-egress-dlp"
 Repository = "https://github.com/ftaakash/agent-egress-dlp"
+Changelog = "https://github.com/ftaakash/agent-egress-dlp/blob/main/CHANGELOG.md"
+Issues = "https://github.com/ftaakash/agent-egress-dlp/issues"
+Security = "https://github.com/ftaakash/agent-egress-dlp/security/policy"
 
 [tool.setuptools.packages.find]
 where = ["src"]
