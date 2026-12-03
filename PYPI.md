@@ -20,6 +20,11 @@ machine, and passes the model API through **without decrypting it**.
 $ egressguard run -- claude
 ```
 
+> **Under testing.** egressguard is an early (alpha) release. It is tested in CI on Windows and Linux and
+> end to end with Claude Code on Windows, but not yet with Codex, MCP servers or on macOS, and its options
+> may still change between versions. Try it on non-critical work first, and please
+> [report what you find](https://github.com/ftaakash/agent-egress-dlp/issues).
+
 ---
 
 ## Install
