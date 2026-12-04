@@ -115,11 +115,6 @@ class Policy:
             out.append("secrets.environment: false")
         return out
 
-    def ignore_hosts_regex(self) -> str:
-        """mitmproxy `ignore_hosts` pattern; it is matched against `host:port`."""
-        alts = "|".join(_host_pattern(h) for h in self.passthrough_hosts)
-        return rf"^(?:{alts}):\d+$"
-
 
 def _str_list(value: Any, where: str) -> list[str]:
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):

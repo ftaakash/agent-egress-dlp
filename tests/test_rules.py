@@ -142,3 +142,24 @@ def test_environment_values_skip_paths_and_ids() -> None:
         "STRIPE_KEY": "stripe-value-123456",
     }
     assert environment_values(env) == ["stripe-value-123456"]
+
+
+def test_prefix_tree_matches_like_a_plain_alternation() -> None:
+    # The registered-value pattern is built as a prefix tree for speed; it must match exactly what the plain
+    # longest-first alternation would, including values that are prefixes of each other.
+    import random
+    import re
+
+    from egressguard.rules import _alternation
+
+    rng = random.Random(3)
+    for _ in range(300):
+        base = "".join(rng.choices("ab.%+", k=rng.randint(1, 6)))
+        vals = {
+            base[: rng.randint(1, len(base))] + "".join(rng.choices("ab.%+", k=rng.randint(0, 4)))
+            for _ in range(rng.randint(1, 8))
+        }
+        flat = re.compile("|".join(re.escape(v) for v in sorted(vals, key=len, reverse=True)))
+        tree = re.compile(_alternation(vals))
+        text = "".join(rng.choices("ab.%+ ", k=60))
+        assert [m.span() for m in tree.finditer(text)] == [m.span() for m in flat.finditer(text)], vals

@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import quote, quote_plus
 
 from .policy import RULES
@@ -54,7 +55,39 @@ def _literal_variants(value: str) -> set[str]:
 
 
 def _alternation(values: Iterable[str]) -> str:
-    return "|".join(re.escape(v) for v in sorted(set(values), key=len, reverse=True))
+    """A regex matching any of `values`, longest first, built as a prefix tree.
+
+    A flat `a|b|c|...` over thousands of registered values makes the regex engine try every alternative at
+    every position of a body; a tree tries only the branches that match the next character.
+    """
+    end = ""  # marks a value that ends at this node
+    trie: dict[str, Any] = {}
+    for v in set(values):
+        if not v:
+            continue
+        node = trie
+        for ch in v:
+            node = node.setdefault(ch, {})
+        node[end] = {}
+
+    def emit(node: dict[str, Any]) -> str:
+        parts: list[str] = []
+        for ch in sorted(k for k in node if k != end):
+            child, chain = node[ch], re.escape(ch)
+            # Follow single-child chains in a loop, so long values do not deepen the recursion.
+            while len(child) == 1 and end not in child:
+                (nxt,) = child
+                chain += re.escape(nxt)
+                child = child[nxt]
+            parts.append(chain + emit(child))
+        if not parts:
+            return ""
+        body = parts[0] if len(parts) == 1 else "(?:" + "|".join(parts) + ")"
+        if end in node:  # a value may also end here: the rest is optional, longest match first
+            return ("(?:" + body + ")" if len(parts) == 1 else body) + "?"
+        return body
+
+    return emit(trie)
 
 
 class Scanner:

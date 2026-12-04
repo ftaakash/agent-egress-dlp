@@ -76,7 +76,6 @@ def test_passthrough_matching(tmp_path: Path) -> None:
     assert pol.is_passthrough("eu.llm.test")
     assert not pol.is_passthrough("llm.test.evil.com")
     assert not pol.is_passthrough("api.anthropic.com")  # the list replaces the defaults
-    assert pol.ignore_hosts_regex() == r"^(?:api\.model\.test|[^.:]+\.llm\.test):\d+$"
 
 
 def test_allow_wildcard(tmp_path: Path) -> None:

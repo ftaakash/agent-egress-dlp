@@ -54,8 +54,10 @@ async def serve(cfg: SessionConfig) -> None:
 
     opts = Options(listen_host="127.0.0.1", listen_port=0, confdir=str(ca_dir()))
     master = DumpMaster(opts, with_termlog=True, with_dumper=False)
+    # No `ignore_hosts`: mitmproxy tunnels a connection when the address, the TLS SNI or the Host header
+    # matches it, so a client claiming a model host's name could get an uninspected tunnel to any host. The
+    # addon's tls_clienthello hook decides passthrough from the address alone.
     master.options.update(
-        ignore_hosts=[policy.ignore_hosts_regex()],
         connection_strategy="lazy",
         ssl_verify_upstream_trusted_ca=_upstream_roots(cfg),
     )

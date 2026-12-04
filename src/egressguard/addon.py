@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 
-from mitmproxy import ctx, http, tcp
+from mitmproxy import ctx, http, tcp, tls
 from mitmproxy.proxy.server_hooks import ServerConnectionHookData
 
 from .eventlog import EventLog
@@ -65,6 +65,17 @@ class EgressGuard:
         tmp.write_text(json.dumps({"port": port, "pid": os.getpid()}), encoding="utf-8")
         os.replace(tmp, self.ready_file)
         self.log.write("proxy_start", port=port, passthrough=list(self.policy.passthrough_hosts))
+
+    def tls_clienthello(self, data: tls.ClientHelloData) -> None:
+        """Passthrough (tunnel, never decrypt) only when the address the client connects to is a model host.
+
+        The TLS server name the client claims (SNI) is not trusted for this: a client could connect to any
+        host while claiming a model host's name. Such a connection is intercepted and inspected like any
+        other.
+        """
+        addr = data.context.server.address
+        if addr and self.policy.is_passthrough(str(addr[0]).lower()):
+            data.ignore_connection = True
 
     def server_connect(self, data: ServerConnectionHookData) -> None:
         addr = data.server.address
@@ -170,6 +181,22 @@ class EgressGuard:
         req = flow.request
         host = self.target_host(flow)
         method = req.method
+        try:
+            req.get_content(strict=True)  # undo Content-Encoding (gzip, br, ...)
+        except ValueError:
+            # An encoding egressguard cannot undo (unknown, stacked like "gzip, gzip", or corrupt) leaves a
+            # body it cannot inspect: fail closed instead of scanning the still-encoded bytes and sending
+            # them on.
+            log_path = redact(req.path, self.scanner.scan(req.path, "url")).split("?", 1)[0]
+            self.log.write("request", host=host, method=method, path=log_path, outcome="blocked")
+            _block(
+                flow,
+                f"egressguard: blocked request to {host}: its body uses a Content-Encoding that egressguard "
+                "cannot decode, so it could not be inspected. "
+                "Send it uncompressed or as gzip, deflate, br or zstd.\n",
+                "blocked; reason=undecodable-body",
+            )
+            return
         text_ok = True
         try:
             body = req.get_text(strict=True) or ""
@@ -179,6 +206,16 @@ class EgressGuard:
 
         headers = list(req.headers.items(multi=True))
         all_findings = self.scanner.scan_request(req.path, headers, body)
+        if text_ok and req.raw_content:
+            # A misleading charset or byte-order mark can decode ASCII on the wire into other characters. Scan
+            # the bytes too (Latin-1 maps each byte to one character); values only they show are judged from
+            # the bytes, and such a body is never redacted in place.
+            seen = {f.value for f in all_findings if f.where == "body"}
+            byte_view = (req.get_content(strict=True) or b"").decode("latin-1")
+            hidden = [f for f in self.scanner.scan(byte_view, "body") if f.value not in seen]
+            if hidden:
+                all_findings += hidden
+                text_ok = False
         findings = self._active(host, all_findings)
         act = self.policy.actions
 

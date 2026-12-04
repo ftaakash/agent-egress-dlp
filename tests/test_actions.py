@@ -100,6 +100,21 @@ def test_redaction_in_undecodable_body_is_blocked(proxy: StartProxy, upstream: F
         headers={"Content-Encoding": "gzip"},
     )
     assert status == 403
+    assert "cannot decode" in body  # a corrupt gzip body cannot be inspected: blocked before scanning
+    assert upstream.requests_to(TOOLS) == []
+
+
+def test_redaction_in_binary_body_is_blocked(proxy: StartProxy, upstream: FakeUpstream) -> None:
+    # Decodes fine (no Content-Encoding) but is not text, so a value in it cannot be redacted in place.
+    px = proxy()
+    status, body = send(
+        f"https://{TOOLS}/up",
+        proxy_port=px.proc.port,
+        trust=px.trust,
+        data=b"\xff\xfe\x00\x80binary " + EMAIL.encode() + b" \x81\x82",
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    assert status == 403
     assert "not text" in body
     assert upstream.requests_to(TOOLS) == []
 
