@@ -1,6 +1,7 @@
 # egressguard
 
 [![ci](https://github.com/ftaakash/agent-egress-dlp/actions/workflows/ci.yml/badge.svg)](https://github.com/ftaakash/agent-egress-dlp/actions/workflows/ci.yml)
+[![codeql](https://github.com/ftaakash/agent-egress-dlp/actions/workflows/codeql.yml/badge.svg)](https://github.com/ftaakash/agent-egress-dlp/actions/workflows/codeql.yml)
 [![release](https://img.shields.io/github/v/release/ftaakash/agent-egress-dlp)](https://github.com/ftaakash/agent-egress-dlp/releases)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
@@ -16,6 +17,16 @@ egressguard run -- claude
 [end to end with Claude Code](#tested-with-a-real-agent) on Windows. If you try it in front of your agent,
 please [tell me what happened](#feedback-wanted).
 
+**New in 0.4.0** ([changelog](CHANGELOG.md)):
+
+- **Security fixes. If you run 0.3.1 or earlier, upgrade.** Two flaws from a security scan (a program planted in
+  a cloned repository could run; allowed values could reach the log in clear) and four bypasses found by the new
+  [bypass suite](docs/security/bypass-tests.md), including a way to get an uninspected tunnel by claiming a
+  model API's name. Details in [docs/security](docs/security/README.md).
+- **Session digest:** `egressguard report --last` shows what left the machine, per host and per rule, as text or
+  Markdown.
+- **Security checks in CI:** a dependency audit, Bandit and CodeQL on every push.
+
 ## The problem
 
 Model-side redaction proxies only see the prompt. The agent also makes its own requests, and those carry data too:
@@ -29,9 +40,17 @@ Model-side redaction proxies only see the prompt. The agent also makes its own r
 
 ## Quickstart
 
-Needs Python 3.12+ and git. No account, no API key, no network access for the demo.
+Needs Python 3.12+. No account, no API key, no network access for the demo.
 
-Windows:
+Install the release directly (the wheel attached to the [v0.4.0 release](https://github.com/ftaakash/agent-egress-dlp/releases/tag/v0.4.0)):
+
+```
+py -m venv .venv
+.venv\Scripts\python -m pip install https://github.com/ftaakash/agent-egress-dlp/releases/download/v0.4.0/egressguard-0.4.0-py3-none-any.whl
+.venv\Scripts\egressguard demo
+```
+
+Or from a clone (needs git), on Windows:
 
 ```
 git clone https://github.com/ftaakash/agent-egress-dlp
@@ -41,7 +60,8 @@ py -m venv .venv
 .venv\Scripts\egressguard demo
 ```
 
-Linux / macOS: the same, with `python3 -m venv .venv`, `.venv/bin/python -m pip install .` and `.venv/bin/egressguard demo`.
+Linux / macOS: the same, with `python3 -m venv .venv`, `.venv/bin/python -m pip install <wheel URL or .>` and
+`.venv/bin/egressguard demo`.
 
 Then put your agent behind it:
 
@@ -129,6 +149,15 @@ It changes no system proxy, trust store, firewall rule or persistent environment
 exits, the proxy is stopped and the session files are deleted. The proxy CA lives in `~/.egressguard/ca/`
 (or `$EGRESSGUARD_HOME`) and is trusted only by processes started through `egressguard run`.
 
+The project folder may be a repository you just cloned, so egressguard never runs anything from it: the
+programs it starts (your agent, `git`, `taskkill`) are found on absolute `PATH` entries only, and the proxy
+process starts from its own session folder with Python's `-P`, so a planted `egressguard/` or `mitmproxy/`
+package is never imported.
+
+Model API hosts are passed through as an encrypted tunnel. Whether a connection is passed through is decided
+from the address the client actually connects to, never from the server name it claims in TLS (SNI) or a `Host`
+header, so naming a model host does not buy an uninspected tunnel elsewhere.
+
 For each request to a non-model host, the addon scans the URL, headers and body:
 
 | Rule | Matches | Default action |
@@ -141,9 +170,12 @@ For each request to a non-model host, the addon scans the URL, headers and body:
 
 `block` answers with a 403 whose text names the rule, so the agent can see why and recover. `redact` replaces
 the value with `[REDACTED:<rule>]`. `log` lets it through and records it. A blocked request never opens a
-connection to the destination (`connection_strategy=lazy`). If inspection itself fails, or a value that should
-be redacted sits in a body that is not text, the request is blocked. Hosts for the allowlist and the passthrough
-list are taken from the connection target, never from the `Host` header. Outbound WebSocket messages are checked
+connection to the destination (`connection_strategy=lazy`). It fails closed: the request is blocked if inspection
+itself fails, if the body uses a `Content-Encoding` egressguard cannot decode (unknown, or stacked like
+`gzip, gzip`), or if a value that should be redacted sits in a body that is not plain text. The body's raw bytes
+are scanned as well as its decoded text, so a misleading charset or byte-order mark cannot hide a value. Hosts for
+the allowlist and the passthrough list are taken from the connection target, never from the `Host` header.
+Outbound WebSocket messages are checked
 too (block drops the message, redact rewrites it); other non-HTTP data inside an intercepted connection is
 checked, and any block or redact finding closes the connection.
 
@@ -234,11 +266,26 @@ logged.
 - Regex and exact-match detection only: encoded, split or unregistered secrets that do not look like a known
   format are missed. Every technique tested so far, caught or not, is listed in
   [docs/security/bypass-tests.md](docs/security/bypass-tests.md).
-- Tested so far: 84 tests in CI on Ubuntu and Windows with Python 3.12 and 3.14 against local fake servers;
-  locally on Windows 11 with Python 3.14, Schannel curl 8.18 and 8.22, Node 24 and Git for Windows 2.53
-  (Schannel); and Claude Code 2.1.330 end to end on Windows 11 (above). Not yet tested: Codex and other agents,
-  Claude Code on Linux or macOS, MCP servers, HTTP/2, streaming, real WebSocket traffic (the WebSocket and
-  raw-TCP checks have unit tests only), macOS.
+- Tested so far: 129 tests in CI on Ubuntu and Windows with Python 3.12 and 3.14 against local fake servers,
+  including a 36-test bypass suite (5 more tests are documented gaps that must keep failing); locally on
+  Windows 11 with Python 3.14, Schannel curl 8.18 and 8.22, Node 24 and Git for Windows 2.53 (Schannel); and
+  Claude Code 2.1.330 end to end on Windows 11 (above). Not yet tested: Codex and other agents, Claude Code on
+  Linux or macOS, MCP servers, HTTP/2, streaming, real WebSocket traffic (the WebSocket and raw-TCP checks have
+  unit tests only), macOS.
+
+## How it is security-tested
+
+- **Bypass suite** ([table](docs/security/bypass-tests.md)): each test tries to get a fake secret past
+  egressguard: encodings, compressed and chunked bodies, byte-order marks, look-alike hosts, a fake TLS server
+  name, a stopped proxy, inputs built to make the regexes slow. It found four bypasses, fixed in 0.4.0; the
+  techniques it still misses are listed as known gaps.
+- **Security scan** of v0.3.1's request-handling code: [report and fixes](docs/security/README.md). Both
+  findings are fixed in 0.4.0.
+- **In CI on every push:** a dependency audit (pip-audit), static analysis (Bandit, medium severity and above)
+  and CodeQL. One accepted exception, with reasons: tornado's advisories, which mitmproxy pins and egressguard
+  never imports.
+- **Reporting a vulnerability:** privately, through GitHub's private vulnerability reporting; see
+  [SECURITY.md](SECURITY.md).
 
 ## Dependencies and licences
 
