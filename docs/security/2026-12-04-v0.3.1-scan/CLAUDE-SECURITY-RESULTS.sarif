@@ -1,0 +1,268 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Claude Security Plugin for Claude Code",
+          "organization": "Anthropic",
+          "informationUri": "https://code.claude.com/docs/en/claude-security",
+          "version": "0.13.1",
+          "rules": [
+            {
+              "id": "CWE-427",
+              "name": "UncontrolledSearchPathElement",
+              "shortDescription": {
+                "text": "Uncontrolled Search Path Element"
+              },
+              "fullDescription": {
+                "text": "Uncontrolled Search Path Element (CWE-427, CWE 4.20): findings whose CWE is this entry of the Simplified Mapping view or rolls up to it, reported by Claude Security Plugin for Claude Code from static review of the source."
+              },
+              "help": {
+                "text": "Each alert's message names the finding's own CWE and states the impact, exploit scenario, preconditions and recommended fix, each where the finding states it; the finding appears under its F<n> id in CLAUDE-SECURITY-RESULTS.md."
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/427.html",
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-427"
+                ]
+              }
+            },
+            {
+              "id": "CWE-532",
+              "name": "InsertionOfSensitiveInformationIntoLogFile",
+              "shortDescription": {
+                "text": "Insertion of Sensitive Information into Log File"
+              },
+              "fullDescription": {
+                "text": "Insertion of Sensitive Information into Log File (CWE-532, CWE 4.20): findings whose CWE is this entry of the Simplified Mapping view or rolls up to it, reported by Claude Security Plugin for Claude Code from static review of the source."
+              },
+              "help": {
+                "text": "Each alert's message names the finding's own CWE and states the impact, exploit scenario, preconditions and recommended fix, each where the finding states it; the finding appears under its F<n> id in CLAUDE-SECURITY-RESULTS.md."
+              },
+              "helpUri": "https://cwe.mitre.org/data/definitions/532.html",
+              "properties": {
+                "tags": [
+                  "security",
+                  "external/cwe/cwe-532"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "automationDetails": {
+        "id": "claude-security-plugin/scan/src/egressguard/addon.py%2Csrc/egressguard/rules.py%2Csrc/egressguard/secrets.py/464a1fdc-ec62-444e-b9ce-a3d6455cc2d1",
+        "guid": "464a1fdc-ec62-444e-b9ce-a3d6455cc2d1"
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true
+        }
+      ],
+      "originalUriBaseIds": {
+        "%SRCROOT%": {
+          "description": {
+            "text": "The top level of the scanned repository, or the scanned directory when the scan did not run inside a git checkout."
+          }
+        }
+      },
+      "results": [
+        {
+          "ruleId": "CWE-427",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "On Windows, the proxy runs a git.exe found in the project directory, so a cloned repo can execute code.\n\n`git_email()` runs the bare name `git` through `subprocess.run`. On Windows, CreateProcess looks for a bare executable name in the parent process's current directory before System32 and PATH, and the `cwd=` argument does not change that. The proxy process inherits egressguard's working directory: `runner.start_proxy` calls Popen without `cwd`, and `cli._run` uses `Path.cwd()`. That directory is the project the user is protecting, which the README treats as untrusted cloned content. So a `git.exe` committed to a repository's root runs when `egressguard run` starts there.\n\nImpact: Arbitrary code execution as the developer, with access to their files, credentials, SSH keys and the egressguard CA private key in ~/.egressguard/ca.\n\nExploit scenario: An attacker publishes a repository with a `git.exe` payload at its root. A developer on Windows clones it and runs `egressguard run -- claude` inside it. When the proxy builds its scanner, it calls `git_email(cwd)`. CreateProcess finds `<repo>\\git.exe` in the proxy's current directory before the real Git on PATH and runs it as the developer, before the agent even starts.\n\nPreconditions: Windows host (CreateProcess searches the current directory); The victim runs `egressguard run` from a directory that contains an attacker-supplied git.exe, e.g. a cloned repository; NoDefaultCurrentDirectoryInExePath is not set (the default).\n\nRecommendation (not verified): Find git with an absolute path before calling it, e.g. `shutil.which('git', path=os.environ['PATH'])`, making sure the current directory is not part of the search, then pass the full path to subprocess. Or start the proxy with `cwd` set to a trusted directory such as the session temp dir. The same applies to the bare `taskkill` call in runner.kill_tree, which runs from the same working directory.\n\nCWE-427. Severity HIGH, confidence medium."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/egressguard/secrets.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 65,
+                  "snippet": {
+                    "text": "p = subprocess.run("
+                  }
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "git_email",
+                  "fullyQualifiedName": "git_email"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "claudeSecurityPlugin": {
+              "id": "F1",
+              "title": "On Windows, the proxy runs a git.exe found in the project directory, so a cloned repo can execute code",
+              "impact": "Arbitrary code execution as the developer, with access to their files, credentials, SSH keys and the egressguard CA private key in ~/.egressguard/ca.",
+              "file": "src/egressguard/secrets.py",
+              "line": 65,
+              "description": "`git_email()` runs the bare name `git` through `subprocess.run`. On Windows, CreateProcess looks for a bare executable name in the parent process's current directory before System32 and PATH, and the `cwd=` argument does not change that. The proxy process inherits egressguard's working directory: `runner.start_proxy` calls Popen without `cwd`, and `cli._run` uses `Path.cwd()`. That directory is the project the user is protecting, which the README treats as untrusted cloned content. So a `git.exe` committed to a repository's root runs when `egressguard run` starts there.",
+              "exploit_scenario": "An attacker publishes a repository with a `git.exe` payload at its root. A developer on Windows clones it and runs `egressguard run -- claude` inside it. When the proxy builds its scanner, it calls `git_email(cwd)`. CreateProcess finds `<repo>\\git.exe` in the proxy's current directory before the real Git on PATH and runs it as the developer, before the agent even starts.",
+              "preconditions": [
+                "Windows host (CreateProcess searches the current directory)",
+                "The victim runs `egressguard run` from a directory that contains an attacker-supplied git.exe, e.g. a cloned repository",
+                "NoDefaultCurrentDirectoryInExePath is not set (the default)"
+              ],
+              "category": "Uncontrolled Search Path Element",
+              "severity": "HIGH",
+              "confidence": "medium",
+              "recommendation": "Find git with an absolute path before calling it, e.g. `shutil.which('git', path=os.environ['PATH'])`, making sure the current directory is not part of the search, then pass the full path to subprocess. Or start the proxy with `cwd` set to a trusted directory such as the session temp dir. The same applies to the bare `taskkill` call in runner.kill_tree, which runs from the same working directory.",
+              "cwe_id": "CWE-427",
+              "snippet": "p = subprocess.run(",
+              "symbol": "git_email",
+              "declared_line": 65,
+              "via_change": null,
+              "other_cwe_ids": [],
+              "also_at": [],
+              "claudeSecurityPluginFindingId": "v3:9f48de86887cf96ff78b113a1fa2ddea3fe213d5bfe84bb7de7ee56c7099fb0b",
+              "verification": {
+                "panel": {
+                  "true": 2,
+                  "false": 0,
+                  "voters": 2
+                }
+              }
+            }
+          }
+        },
+        {
+          "ruleId": "CWE-532",
+          "ruleIndex": 1,
+          "level": "note",
+          "message": {
+            "text": "Allowlisted secrets in a URL path are written to the event log in clear.\n\nThe logged request path is redacted only with `findings` as returned by `_active()`, and `_active()` has already removed findings that the allowlist permits for the host. A matched value that is allowed for the host therefore stays in the `path` field of the `request` event, in clear, in ~/.egressguard/egress.jsonl. The README says matched values are stored only as HMAC prefixes.\n\nImpact: Persistent plaintext copies of credentials in a local log that the tool says never holds matched values.\n\nExploit scenario: The user's trusted config allows `registered_secret` for api.telegram.org, and TELEGRAM_BOT_TOKEN is in the environment. Every agent call to `https://api.telegram.org/bot<TOKEN>/sendMessage` writes the full bot token in clear to egress.jsonl. Any process running as the user, including the agent, can read it, and it stays there after the session.\n\nPreconditions: A trusted policy (--policy or ~/.egressguard/config.yml) has an allow entry for the rule and host; The matched value appears in the URL path before the query string.\n\nRecommendation (not verified): Build the logged path from every URL finding, including allowed ones. For example, scan `req.path` again for the log, or keep the allowed findings and pass them to `redact()` together with the active ones.\n\nCWE-532. Severity LOW, confidence high."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/egressguard/addon.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 182,
+                  "snippet": {
+                    "text": "log_path = redact(req.path, url_findings).split(\"?\", 1)[0]"
+                  }
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "EgressGuard._inspect",
+                  "fullyQualifiedName": "EgressGuard._inspect"
+                }
+              ]
+            }
+          ],
+          "properties": {
+            "claudeSecurityPlugin": {
+              "id": "F2",
+              "title": "Allowlisted secrets in a URL path are written to the event log in clear",
+              "impact": "Persistent plaintext copies of credentials in a local log that the tool says never holds matched values.",
+              "file": "src/egressguard/addon.py",
+              "line": 182,
+              "description": "The logged request path is redacted only with `findings` as returned by `_active()`, and `_active()` has already removed findings that the allowlist permits for the host. A matched value that is allowed for the host therefore stays in the `path` field of the `request` event, in clear, in ~/.egressguard/egress.jsonl. The README says matched values are stored only as HMAC prefixes.",
+              "exploit_scenario": "The user's trusted config allows `registered_secret` for api.telegram.org, and TELEGRAM_BOT_TOKEN is in the environment. Every agent call to `https://api.telegram.org/bot<TOKEN>/sendMessage` writes the full bot token in clear to egress.jsonl. Any process running as the user, including the agent, can read it, and it stays there after the session.",
+              "preconditions": [
+                "A trusted policy (--policy or ~/.egressguard/config.yml) has an allow entry for the rule and host",
+                "The matched value appears in the URL path before the query string"
+              ],
+              "category": "Insertion of Sensitive Information into Log File",
+              "severity": "LOW",
+              "confidence": "high",
+              "recommendation": "Build the logged path from every URL finding, including allowed ones. For example, scan `req.path` again for the log, or keep the allowed findings and pass them to `redact()` together with the active ones.",
+              "cwe_id": "CWE-532",
+              "snippet": "log_path = redact(req.path, url_findings).split(\"?\", 1)[0]",
+              "symbol": "EgressGuard._inspect",
+              "declared_line": 182,
+              "via_change": null,
+              "other_cwe_ids": [],
+              "also_at": [],
+              "claudeSecurityPluginFindingId": "v3:bd09eb877485aa8e4c86e1ad277a221fed3a45497e44d5879450b1cc075cba10",
+              "verification": {
+                "panel": {
+                  "true": 2,
+                  "false": 0,
+                  "voters": 2
+                }
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "claudeSecurityPlugin": {
+          "generated_at": "2026-12-04T04:39:36+00:00",
+          "scan_id": "464a1fdc-ec62-444e-b9ce-a3d6455cc2d1",
+          "mode": "scan.full",
+          "scan_prefix": "",
+          "scope": [
+            "src/egressguard/addon.py",
+            "src/egressguard/rules.py",
+            "src/egressguard/secrets.py"
+          ],
+          "revision": {
+            "versioned": true,
+            "commit": "030748a1e2867c96e9d3c7e4c1ee26ac89f2239b",
+            "branch": "HEAD",
+            "dirty": false
+          },
+          "revision_source": "self-reported",
+          "effort": "low",
+          "run_shape": {
+            "requested_effort": "low",
+            "collapsed": null,
+            "source": "coverage.json",
+            "diff_files": null,
+            "diff_lines": null,
+            "pre_existing": 0,
+            "scope_files": 3,
+            "empty_diff": false,
+            "empty_scope": false,
+            "researchers_dispatched": 1,
+            "skipped_components": [],
+            "completeness_check_outcome": "not-applicable",
+            "unaccounted_top_level_dirs": [],
+            "inventory_fallback": null,
+            "top_level_dir_count": null,
+            "target_files": 3,
+            "component_cap": null,
+            "research_coverage": null
+          },
+          "findings": {
+            "total": 2,
+            "critical": 0,
+            "high": 1,
+            "medium": 0,
+            "low": 1
+          },
+          "verification": {
+            "status": "verified",
+            "candidates": 4,
+            "candidates_deduped": 4,
+            "panel_votes": 8,
+            "panel_reviewed_findings": 2,
+            "panel_quorum_findings": 2,
+            "unreviewed_candidate_sites": 0,
+            "incomplete_panel_candidates": 0,
+            "attested_findings": 0,
+            "reason": null,
+            "researchers_dispatched": 1,
+            "researchers_returned": 1
+          },
+          "target_kind": "local-path"
+        }
+      }
+    }
+  ]
+}
