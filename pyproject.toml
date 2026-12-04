@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "egressguard"
-version = "0.3.1"
+version = "0.4.0"
 description = "Local proxy that redacts or blocks secrets, PII and identity data in coding agents' non-model HTTP traffic"
 readme = "PYPI.md"  # the PyPI page; README.md is the GitHub page
 license = "MIT"

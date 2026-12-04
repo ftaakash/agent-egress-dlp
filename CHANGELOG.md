@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-05
 
 - Security fix (F1 in `docs/security/2026-12-04-v0.3.1-scan/`, HIGH): egressguard ran programs that a cloned
   repository could plant in its own folder. On Windows, `git` (used to read your git email) and `taskkill` were

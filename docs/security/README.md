@@ -19,7 +19,7 @@ The F1 fix also covers two related cases found while fixing it, each with its ow
   path on every OS, so a planted `egressguard/` package ran inside the proxy;
 - the agent command was found with `shutil.which`, which on Windows also looks in the current folder first.
 
-Both fixes are on `main` and not yet in a release; versions up to and including 0.3.1 are affected.
+Both fixes are in 0.4.0; versions up to and including 0.3.1 are affected, so upgrade.
 
 The rest of the repository was not covered by this scan: an earlier whole-repository scan of the same commit
 stopped at a usage limit before its candidate findings were verified.
