@@ -215,6 +215,7 @@ def _connect_tunnel(proxy_port: int, connect_host: str, sni: str) -> ssl.SSLSock
         reply += raw.recv(4096)
     assert b" 200" in reply.split(b"\r\n", 1)[0], reply
     ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE  # the attacker's own client accepts any certificate
     return ctx.wrap_socket(raw, server_hostname=sni)
