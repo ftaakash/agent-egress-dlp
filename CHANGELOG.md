@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Bypass suite (`tests/test_bypass.py`, table in `docs/security/bypass-tests.md`). It found, and these fixes close:
+  - a client claiming a model host's name in TLS (SNI) got an uninspected tunnel to any host, because
+    mitmproxy's `ignore_hosts` also matches the SNI and the Host header; passthrough is now decided from the
+    connection address only;
+  - bodies in a `Content-Encoding` egressguard cannot decode (unknown, or stacked like `gzip, gzip`) were
+    forwarded uninspected; they are now blocked;
+  - a byte-order mark could make a body decode as UTF-16 and hide ASCII values; the bytes are now scanned too;
+  - matching many registered values was slow (2.2 s for 1,000 values on 1 MB); they now match as a prefix
+    tree (0.2 s).
+- CI: dependency audit (pip-audit), Bandit and CodeQL. Accepted exception with reasons: tornado's advisories
+  (`docs/security/README.md`).
+
 ## 0.4.0 - 2026-12-05
 
 - Security fix (F1 in `docs/security/2026-12-04-v0.3.1-scan/`, HIGH): egressguard ran programs that a cloned
