@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-05
 
 - Bypass suite (`tests/test_bypass.py`, table in `docs/security/bypass-tests.md`). It found, and these fixes close:
   - a client claiming a model host's name in TLS (SNI) got an uninspected tunnel to any host, because
@@ -13,8 +13,6 @@
     tree (0.2 s).
 - CI: dependency audit (pip-audit), Bandit and CodeQL. Accepted exception with reasons: tornado's advisories
   (`docs/security/README.md`).
-
-## 0.4.0 - 2026-12-05
 
 - Security fix (F1 in `docs/security/2026-12-04-v0.3.1-scan/`, HIGH): egressguard ran programs that a cloned
   repository could plant in its own folder. On Windows, `git` (used to read your git email) and `taskkill` were
