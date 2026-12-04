@@ -12,6 +12,7 @@ import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 
+from .exe import find_executable
 from .rules import MIN_SECRET_LEN
 
 _SECRET_NAME = re.compile(r"(?:^|_)(?:API_?KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?)(?:_|$)")
@@ -61,9 +62,12 @@ def environment_values(env: Mapping[str, str]) -> list[str]:
 
 
 def git_email(cwd: Path | None = None) -> str | None:
+    git = find_executable("git")  # never a git.exe that a cloned repository put in its own folder
+    if git is None:
+        return None
     try:
         p = subprocess.run(
-            ["git", "config", "--get", "user.email"],
+            [git, "config", "--get", "user.email"],
             cwd=cwd,
             capture_output=True,
             text=True,

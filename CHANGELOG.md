@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Security fix (F1 in `docs/security/2026-12-04-v0.3.1-scan/`, HIGH): egressguard ran programs that a cloned
+  repository could plant in its own folder. On Windows, `git` (used to read your git email) and `taskkill` were
+  started by bare name, and the agent command was found with `shutil.which`; both can pick a file from the
+  current folder. On every OS, the proxy was started with `python -m` from the project folder, which put that
+  folder first on Python's import path. Programs are now found on absolute PATH entries only (`taskkill` by its
+  system path), and the proxy starts from the session folder with `-P`.
 - `egressguard report` is now an after-session digest: `--last` or `--session ID` shows what left the machine
   per host (forwarded, redacted, blocked, methods, paths), what was blocked or redacted per rule and where, and
   the passthrough hosts; without either it lists sessions, newest first, then the totals. `--format markdown`

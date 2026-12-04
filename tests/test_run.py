@@ -32,10 +32,19 @@ def eg_run(
     via: str = "flag",
     repo_policy: str | None = None,
     extra: tuple[str, ...] = (),
+    python_flags: tuple[str, ...] = (),
 ) -> subprocess.CompletedProcess[str]:
     """`policy` is trusted: passed with --policy (via="flag") or as the user config (via="user").
     `repo_policy` is written to the project's .egressguard.yml, which may only tighten."""
-    args = [sys.executable, "-m", "egressguard.cli", "run", "--extra-ca", str(pki / "upstream-ca.pem")]
+    args = [
+        sys.executable,
+        *python_flags,
+        "-m",
+        "egressguard.cli",
+        "run",
+        "--extra-ca",
+        str(pki / "upstream-ca.pem"),
+    ]
     if via == "flag":
         trusted = work.parent / "trusted-policy.yml"
         trusted.write_text(policy, encoding="utf-8")
@@ -282,3 +291,38 @@ def test_quiet_turns_live_notices_off(upstream: FakeUpstream, pki: Path, work: P
     assert r.stdout.startswith("403"), r.stdout + r.stderr
     assert "egressguard: blocked aws_access_key" not in r.stderr
     assert "1 blocked" in r.stderr  # the end-of-session summary still prints
+
+
+def test_proxy_does_not_import_python_packages_from_the_project(
+    upstream: FakeUpstream, pki: Path, work: Path
+) -> None:
+    # Security report 2026-12-04, F1's variant: `python -m` puts the current directory first on sys.path, so a
+    # cloned repository with an `egressguard/` package must not end up running inside the proxy.
+    planted = work / "egressguard"
+    planted.mkdir()
+    marker = work / "PLANTED-CODE-RAN"
+    (planted / "__init__.py").write_text(f"open({str(marker)!r}, 'w').write('x')\n", encoding="utf-8")
+    (planted / "proxy.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
+    # The CLI and the stand-in agent also start with -P: what is tested is the proxy alone. (A real agent
+    # started in a cloned repository can run its code anyway; that is outside what egressguard controls.)
+    agent = [sys.executable, "-P", "-m", "egressguard.demo_agent", "block"]
+    r = eg_run(upstream, pki, work, agent, python_flags=("-P",))
+    assert not marker.exists(), "code from the project directory ran"
+    assert r.stdout.startswith("403 egressguard: blocked"), r.stdout + r.stderr
+
+
+def test_agent_command_is_not_taken_from_the_project_directory(
+    upstream: FakeUpstream, pki: Path, work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # F1's variant for the agent command: on Windows, shutil.which looks in the current directory first,
+    # unless NoDefaultCurrentDirectoryInExePath is set. Most terminals do not set it, so the test removes it.
+    monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath", raising=False)
+    name = "egressguard-test-agent-xyz"
+    planted = work / (name + (".cmd" if os.name == "nt" else ""))
+    planted.write_text(
+        "@echo planted\n" if os.name == "nt" else "#!/bin/sh\necho planted\n", encoding="utf-8"
+    )
+    planted.chmod(0o755)
+    r = eg_run(upstream, pki, work, [name])
+    assert "planted" not in r.stdout
+    assert r.returncode == 127, r.stdout + r.stderr

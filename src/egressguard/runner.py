@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from .exe import find_executable, system_program
 from .fakes import port_is_listening
 from .policy import Policy
 from .proxy import ca_dir
@@ -39,7 +40,8 @@ def kill_tree(proc: subprocess.Popen[bytes]) -> None:
         return
     if os.name == "nt":
         # The venv python.exe is a launcher with the real interpreter as its child: kill the whole tree.
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+        taskkill = system_program("taskkill.exe")  # by full path, never one from the project folder
+        subprocess.run([taskkill, "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
     else:
         proc.send_signal(signal.SIGTERM)
     try:
@@ -70,8 +72,12 @@ def start_proxy(cfg: SessionConfig, extra_env: dict[str, str] | None = None) -> 
     env = dict(os.environ)
     env.update(extra_env or {})
     out = log_file.open("wb")
+    # The proxy runs from the session folder, and with -P, so that `-m` does not put the project folder
+    # (possibly an unreviewed clone) first on sys.path: a planted `egressguard/` or `mitmproxy/` package
+    # there must not be imported. The project folder reaches the proxy only as data, in cfg.cwd.
     popen = subprocess.Popen(
-        [sys.executable, "-m", "egressguard.proxy", str(path)],
+        [sys.executable, "-P", "-m", "egressguard.proxy", str(path)],
+        cwd=cfg.session_dir,
         stdout=out,
         stderr=subprocess.STDOUT,
         stdin=subprocess.DEVNULL,
@@ -162,7 +168,7 @@ def child_env(
 
 
 def _resolve_command(cmd: list[str]) -> list[str] | None:
-    exe = shutil.which(cmd[0])
+    exe = find_executable(cmd[0])  # PATH only, never the project folder
     if exe is None:
         return None
     return [exe, *cmd[1:]]
