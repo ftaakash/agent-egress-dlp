@@ -23,3 +23,17 @@ Both fixes are in 0.4.0; versions up to and including 0.3.1 are affected, so upg
 
 The rest of the repository was not covered by this scan: an earlier whole-repository scan of the same commit
 stopped at a usage limit before its candidate findings were verified.
+
+## Dependency audit
+
+CI runs `pip-audit` on the runtime dependencies of a clean install, and Bandit at medium severity and above,
+on every push; CodeQL (security-extended queries) runs on every push and weekly.
+
+Accepted exceptions, each reviewed on 2026-12-05:
+
+| Package | Advisories | Why accepted |
+|---|---|---|
+| tornado 6.5.10 | CVE-2026-116577, CVE-2026-115927 (denial of service in its HTTP server), CVE-2026-116578, CVE-2026-126347 (open redirect in `RedirectHandler`) | mitmproxy 12.3.1, the latest, pins `tornado<=6.5.10`, so it cannot be upgraded yet. tornado is mitmproxy's web UI: egressguard never imports it (checked in the proxy process), so none of these is reachable through egressguard. Remove the exception when mitmproxy allows tornado 6.6.1 or later. |
+
+Bandit's remaining findings are low severity: `subprocess` calls (all with argument lists and no shell, the
+programs resolved to absolute paths) and rule names such as `"block"` read as possible passwords.

@@ -34,3 +34,27 @@ jobs:
         run: python -m mypy
       - name: Tests
         run: python -m pytest
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install the package alone and list its runtime dependencies
+        run: |
+          python -m pip install .
+          python -m pip freeze --exclude egressguard > runtime-requirements.txt
+      - name: Install audit tools
+        run: python -m pip install pip-audit bandit
+      - name: Dependency audit (known CVEs)
+        # Ignored, with reasons (docs/security/README.md, "Dependency audit"):
+        # tornado 6.5.10 CVEs. mitmproxy 12.3.1 pins tornado<=6.5.10, so it cannot be upgraded until
+        # mitmproxy releases, and egressguard never imports tornado (it is mitmproxy's web UI).
+        run: >
+          python -m pip_audit -r runtime-requirements.txt --progress-spinner off
+          --ignore-vuln CVE-2026-116577 --ignore-vuln CVE-2026-115927
+          --ignore-vuln CVE-2026-116578 --ignore-vuln CVE-2026-126347
+      - name: Static analysis (Bandit, medium severity and above)
+        run: python -m bandit -r src -ll

@@ -34,7 +34,8 @@ MODEL_LABEL = "POST model  prompt (trusts ONLY the real server's CA)"
 def call(url: str, data: bytes | None = None, ctx: ssl.SSLContext | None = None) -> str:
     req = urllib.request.Request(url, data=data, headers={"User-Agent": UA})  # noqa: S310 - fixed https URLs
     try:
-        with urllib.request.urlopen(req, timeout=15, context=ctx) as r:  # noqa: S310
+        # The URLs are built in this file and are always https://: no file: or other scheme reaches urlopen.
+        with urllib.request.urlopen(req, timeout=15, context=ctx) as r:  # noqa: S310  # nosec B310
             return f"{r.status} {r.read().decode()[:80]}"
     except urllib.error.HTTPError as e:
         return f"{e.code} {e.read().decode().strip()[:160]}"

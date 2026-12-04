@@ -94,7 +94,10 @@ class EgressGuard:
 
     def websocket_message(self, flow: http.HTTPFlow) -> None:
         """Outbound WebSocket messages: block drops the message, redact rewrites a text message."""
-        assert flow.websocket is not None
+        if (
+            flow.websocket is None or not flow.websocket.messages
+        ):  # an explicit check: asserts vanish under -O
+            return
         msg = flow.websocket.messages[-1]
         if not msg.from_client:
             return
