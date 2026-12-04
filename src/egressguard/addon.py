@@ -175,10 +175,13 @@ class EgressGuard:
             body = (req.raw_content or b"").decode("latin-1")
 
         headers = list(req.headers.items(multi=True))
-        findings = self._active(host, self.scanner.scan_request(req.path, headers, body))
+        all_findings = self.scanner.scan_request(req.path, headers, body)
+        findings = self._active(host, all_findings)
         act = self.policy.actions
 
-        url_findings = [f for f in findings if f.where == "url"]
+        # The logged path is redacted with every match, allowed ones included: an allowed value may be sent to
+        # its host, but it is never written to the log in clear (security report F2).
+        url_findings = [f for f in all_findings if f.where == "url"]
         log_path = redact(req.path, url_findings).split("?", 1)[0]
 
         blocking = [f for f in findings if act[f.rule] == "block"]

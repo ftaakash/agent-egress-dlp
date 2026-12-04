@@ -111,3 +111,24 @@ def test_host_is_the_connection_target_not_host_header(
     f.request.headers["X-Who"] = "a@example.org"
     addon.request(f)
     assert f.response is not None and f.response.status_code == 403
+
+
+def test_allowlisted_value_in_url_path_is_not_logged_in_clear(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Security report 2026-12-04, F2: an allowed value still has to be redacted in the logged path.
+    from egressguard.policy import parse_policy
+
+    monkeypatch.setenv("EGRESSGUARD_HOME", str(tmp_path))
+    token = "bot-token-allowed-123456"
+    pol = parse_policy({"allow": [{"host": "api.chat.test", "rules": ["registered_secret"]}]})
+    addon = EgressGuard(pol, Scanner(registered=[token]), EventLog(tmp_path / "l.jsonl", "t"), resolve={})
+    f = tflow.tflow()
+    f.server_conn.address = ("api.chat.test", 443)
+    f.request.path = f"/bot{token}/sendMessage?chat=1"
+    addon.request(f)
+    assert f.response is None  # allowed: the request goes out unchanged
+    assert token in f.request.path
+    log = (tmp_path / "l.jsonl").read_text(encoding="utf-8")
+    assert token not in log
+    assert "/bot[REDACTED:registered_secret]/sendMessage" in log

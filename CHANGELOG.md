@@ -8,6 +8,9 @@
   current folder. On every OS, the proxy was started with `python -m` from the project folder, which put that
   folder first on Python's import path. Programs are now found on absolute PATH entries only (`taskkill` by its
   system path), and the proxy starts from the session folder with `-P`.
+- Security fix (F2 in the same report, LOW): a value allowed for a host and placed in the URL path was written
+  to the event log in clear. The logged path is now redacted with every match, allowed ones included; the
+  request itself still carries the allowed value to its host.
 - `egressguard report` is now an after-session digest: `--last` or `--session ID` shows what left the machine
   per host (forwarded, redacted, blocked, methods, paths), what was blocked or redacted per rule and where, and
   the passthrough hosts; without either it lists sessions, newest first, then the totals. `--format markdown`
