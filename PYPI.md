@@ -8,46 +8,68 @@
   <a href="https://pypi.org/project/agent-egress-dlp/"><img alt="PyPI" src="https://img.shields.io/pypi/v/agent-egress-dlp"></a>
   <a href="https://pypi.org/project/agent-egress-dlp/"><img alt="Python" src="https://img.shields.io/pypi/pyversions/agent-egress-dlp"></a>
   <a href="https://github.com/ftaakash/agent-egress-dlp/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ftaakash/agent-egress-dlp/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/ftaakash/agent-egress-dlp/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/ftaakash/agent-egress-dlp/actions/workflows/codeql.yml/badge.svg"></a>
+  <img alt="Windows | Linux" src="https://img.shields.io/badge/platform-windows%20%7C%20linux-lightgrey">
   <a href="https://github.com/ftaakash/agent-egress-dlp/blob/main/LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-blue"></a>
 </p>
 
+
 Coding agents such as Claude Code and Codex fetch web pages, run `curl` and call MCP servers on their own.
-Model-side redaction never sees that traffic. **egressguard** is a local proxy for exactly that traffic: it
-blocks or redacts API keys, `.env` values, email addresses and your own identity before they leave your
-machine, and passes the model API through **without decrypting it**.
+**egressguard** is a local proxy for that traffic. It blocks or redacts API keys, `.env` values, email
+addresses and your own identity before they leave your machine, and passes the model API through **without
+decrypting it**.
 
 ```console
 $ egressguard run -- claude
 ```
 
-> **Under testing.** egressguard is an early (alpha) release. It is tested in CI on Windows and Linux and
-> end to end with Claude Code on Windows, but not yet with Codex, MCP servers or on macOS, and its options
-> may still change between versions. Try it on non-critical work first, and please
-> [report what you find](https://github.com/ftaakash/agent-egress-dlp/issues).
-
----
+> **Under testing.** egressguard is an alpha release. Its options may still change between versions; try it on
+> non-critical work first.
 
 ## Install
 
 ```console
-$ pip install agent-egress-dlp
+pip install agent-egress-dlp
 ```
 
-The package is named `agent-egress-dlp` on PyPI; the command it installs is `egressguard`.
+The package is `agent-egress-dlp`; the command it installs is `egressguard`. Python 3.12 or newer, on Windows
+or Linux. Installing changes nothing on your system: no system proxy, no trust-store change, no persistent
+environment variables.
 
-Python 3.12 or newer. Tested on Windows and Linux; nothing on your system is changed (no system proxy, no
-trust-store install, no persistent environment variables).
+### Other ways to install
 
-## Try it in one minute
-
-No account, no API key, no network: the demo starts two local HTTPS servers with a throwaway CA and sends a
-stand-in agent's requests through egressguard with Python, curl and Node.
+Into a virtual environment (Windows):
 
 ```console
-$ egressguard demo
+py -m venv .venv
+.venv\Scripts\python -m pip install agent-egress-dlp
+.venv\Scripts\egressguard --version
 ```
 
-Abridged output:
+On Linux, use `python3 -m venv .venv` and `.venv/bin/...`.
+
+From source:
+
+```console
+git clone https://github.com/ftaakash/agent-egress-dlp
+cd agent-egress-dlp
+python -m pip install .
+```
+
+Each [GitHub release](https://github.com/ftaakash/agent-egress-dlp/releases) also carries the wheel, the sdist
+and a `SHA256SUMS` file.
+
+
+## Quick start
+
+```console
+egressguard demo                     # offline demo: fake servers, fake values, no account or API key
+egressguard run -- claude            # run your agent behind the proxy (or codex, or any command)
+egressguard report --last            # what left the machine in that session
+```
+
+The demo starts two local HTTPS servers with a throwaway CA and sends a stand-in agent's requests through
+egressguard with Python, curl and Node:
 
 ```text
 [python] AWS key in body          -> 403 blocked: aws_access_key in body
@@ -58,101 +80,210 @@ Abridged output:
 [node]   AWS key in body          -> 403 blocked: aws_access_key in body
 ```
 
-The model-API request is the proof that model traffic is never decrypted: that client trusts only the real
-server's certificate, so a `200` means egressguard did not put itself in the middle. All values are fake.
-[Full demo output](https://github.com/ftaakash/agent-egress-dlp/blob/main/docs/demo.txt).
+The model-API client trusts only the real server's certificate, so its `200` shows that egressguard did not
+decrypt that connection. [Full demo output](https://github.com/ftaakash/agent-egress-dlp/blob/main/docs/demo.txt).
 
-## Use it
+## Features
 
-```console
-$ egressguard run -- claude                # or codex, or any command
-$ egressguard report --last                # what left the machine in that session
-$ egressguard report --last --format markdown > session.md
+| | |
+|---|---|
+| 🛡️ **Blocks secrets** | API keys, private keys and your `.env` values never reach third-party hosts. The agent gets a `403` that names the rule, so it can recover. |
+| ✂️ **Redacts identity** | Email addresses, your git email and your OS user name are replaced with `[REDACTED:<rule>]` and the request goes on. |
+| 🔒 **Leaves the model API alone** | Model hosts are tunnelled without decryption. Passthrough is decided by the address actually connected to, never by a claimed server name. |
+| 🧩 **Per-process only** | Proxy and CA settings go to the agent's process tree only. No system proxy, trust store, firewall or persistent variable is touched, and session files are deleted on exit. |
+| 🌐 **Works with common clients** | Python, curl (including Windows Schannel curl), Node 24 and git pick up the settings automatically. |
+| 🚫 **Fails closed** | A request is blocked if inspection fails, if its body cannot be decoded, or if a value to redact is in a non-text body. |
+| 🔍 **Checks everything sent** | URL, every header and the body of each non-model request, compressed and chunked bodies, multipart uploads and outbound WebSocket messages. |
+| 👀 **Tells the agent and you** | An `X-Egressguard` response header for the agent, a live line in your terminal for each event, never with the value itself. |
+| 📋 **Session digest** | `egressguard report` shows what left the machine per host and per rule, as text or Markdown for a pull request or audit. |
+| 🗝️ **No values in the log** | Matched values are stored only as keyed HMAC-SHA256 hashes; query strings are never logged. |
+| 📜 **Repository-safe policy** | Your own config can change anything; a `.egressguard.yml` from a cloned repository can only make the policy stricter. |
+| 🧱 **Never runs project files** | Programs are found on absolute `PATH` entries only, and the proxy starts with Python's `-P`, so nothing planted in the project folder runs. |
+
+## What it detects
+
+| Rule | Matches | Default |
+|---|---|---|
+| `private_key`, `aws_access_key`, `github_token`, `anthropic_key`, `openai_key`, `stripe_key` | known key formats | **block** |
+| `registered_secret` | exact values from `.env` and from environment variables named like `*_TOKEN`, `*_SECRET`, `*_API_KEY`, `*_PASSWORD`, also URL-encoded | **block** |
+| `git_email` | your `git config user.email` | redact |
+| `email` | any email address | redact |
+| `os_username` | your OS account name (generic names such as `admin` or `runner` are skipped) | redact |
+
+Each rule's action can be set to `block`, `redact` or `log` in a policy (below). Raw bytes are scanned as
+well as decoded text, so a misleading charset or byte-order mark cannot hide a value.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `egressguard run [options] -- <command>` | runs the command behind the proxy, then stops the proxy and deletes the session files |
+| `egressguard report [--last \| --session ID] [--format text\|markdown] [--log FILE]` | lists sessions, or prints one session's digest |
+| `egressguard demo` | the offline demo |
+| `egressguard --version` | prints the installed version |
+
+| `run` option | Effect |
+|---|---|
+| `--policy FILE` | use this policy file |
+| `--log FILE` | event log (default `~/.egressguard/egress.jsonl`) |
+| `--quiet` | no live line per event; the end-of-session summary still prints |
+| `--extra-ca PEM` | an extra CA to trust upstream and in the agent, such as a corporate CA; repeatable |
+| `--resolve HOST=IP:PORT` | connect to HOST at IP:PORT instead, like `curl --resolve`; repeatable |
+
+## How it works
+
+```text
+ agent process tree                      egressguard
+ ┌───────────────┐  HTTPS_PROXY  ┌───────────────────────────────┐        ┌───────────────────┐
+ │ claude / curl │──────────────▶│ mitmproxy + egressguard addon │──TLS──▶│ third-party hosts │
+ │ node / python │               │ 127.0.0.1:<free port>         │        └───────────────────┘
+ └───────────────┘               │ model hosts: tunnelled as-is  │──TCP tunnel, not decrypted──▶ model API
+                                 └───────────────┬───────────────┘
+                                                 ▼
+                                 ~/.egressguard/egress.jsonl (values stored as keyed hashes)
 ```
 
-While the agent runs, your terminal gets one line per event, never with the value itself:
+`egressguard run` starts the proxy on a free local port and runs your command with these settings in **that
+process's environment only**:
+
+- `HTTPS_PROXY` / `HTTP_PROXY`;
+- a CA bundle of the proxy CA plus the public roots in `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` and
+  `CURL_CA_BUNDLE`;
+- `NODE_EXTRA_CA_CERTS` and `NODE_USE_ENV_PROXY=1` for Node 24;
+- a per-session curl config through `CURL_HOME`, for Windows' Schannel curl;
+- per-process git settings through `GIT_CONFIG_COUNT`, including Git for Windows with Schannel.
+
+The proxy CA lives in `~/.egressguard/ca/` (or `$EGRESSGUARD_HOME`), and only processes started through
+`egressguard run` trust it.
+
+| Action | Effect |
+|---|---|
+| **block** | `403` naming the rule; the destination is never contacted |
+| **redact** | the value becomes `[REDACTED:<rule>]`; the request is forwarded |
+| **log** | the request is forwarded and the finding recorded |
+
+Responses to blocked and redacted requests carry `X-Egressguard: blocked; rules=…` or `redacted; rules=…`. The
+header goes to the agent only, never upstream. Your terminal shows lines such as:
 
 ```text
 egressguard: blocked aws_access_key in body (tools.example.test)
 egressguard: redacted email in header:User-Agent (tools.example.test)
 ```
 
-The agent sees a `403` that names the rule when something is blocked, and an
-`X-Egressguard: redacted; rules=email` response header when something is redacted.
-
-## What it catches
-
-| Rule | Matches | Default |
-|---|---|---|
-| `aws_access_key`, `github_token`, `anthropic_key`, `openai_key`, `stripe_key`, `private_key` | known key formats | **block** |
-| `registered_secret` | exact values from `.env` and from secret-named environment variables, also URL-encoded | **block** |
-| `git_email` | your `git config user.email` | redact |
-| `email` | any email address | redact |
-| `os_username` | your OS account name (generic names like `admin` are skipped) | redact |
-
-Checked in the URL, every header and the body of each non-model request, plus outbound WebSocket messages.
-If inspection itself fails, the request is blocked.
-
-## How it works
-
-```text
-  your agent (claude, curl, node, python)
-        │   HTTPS_PROXY, for this process tree only
-        ▼
-  egressguard on 127.0.0.1 ── inspected, blocked or redacted ──▶ web, curl, MCP hosts
-        │
-        ├── TCP tunnel, never decrypted ──────────────────────▶ model API
-        ▼
-  ~/.egressguard/egress.jsonl   (values kept only as keyed hashes)
-```
-
-`egressguard run` gives the proxy settings and a per-session CA **to that command's processes only**: Python,
-curl (including Windows Schannel curl), Node 24 and git all pick them up. When the command exits, the proxy
-stops and the session files are deleted.
-
-## Tested with a real agent
-
-Claude Code 2.1.330 on Windows 11, allowed to run only `curl` against a local test server:
-
-| The agent sent | egressguard | The server received |
-|---|---|---|
-| an AWS example key in the body | blocked (403 naming the rule) | nothing |
-| a fake email in `User-Agent` | redacted | `agent-test/1.0 ([REDACTED:email])` |
-| a `.env` token in the URL | blocked (403 naming the rule) | nothing |
-
-Meanwhile Claude Code's own model traffic passed through undecrypted.
-[Full output](https://github.com/ftaakash/agent-egress-dlp/blob/main/docs/real-agent-claude-code.txt).
-
 ## Policy
 
-Optional. Your own `~/.egressguard/config.yml` (or `--policy FILE`) can change anything; a
-`.egressguard.yml` that comes with a cloned repository can only make the policy **stricter**.
+Optional. One format, from three places:
+
+| Where | Trusted? | What it can do |
+|---|---|---|
+| `--policy FILE` | yes | anything; a project `.egressguard.yml` is then not read |
+| `~/.egressguard/config.yml` | yes | anything |
+| `.egressguard.yml` in the current directory | no | only tighten: stricter actions, fewer passthrough hosts, extra `.env` files inside the project |
 
 ```yaml
-rules:
-  email: log                 # block, redact or log
-passthrough_hosts:           # model APIs: tunnelled, never decrypted
+rules:                     # any rule's action: block, redact or log
+  email: log
+passthrough_hosts:         # model APIs: tunnelled, never decrypted (replaces the default list)
   - api.anthropic.com
   - api.openai.com
-allow:                       # hosts that may receive certain values
+  - generativelanguage.googleapis.com
+allow:                     # hosts that may receive values of given rules
   - host: api.mycompany.com
     rules: [registered_secret]
+secrets:
+  env_files: [.env]        # files whose values are registered secrets
+  environment: true        # also register secret-looking environment variables
 ```
 
-## What it does not do
+An unknown key, rule or action stops `egressguard run` with exit code 2 before anything starts. Settings a
+repository's file may not change are named and ignored. When your trusted policy is looser than the defaults,
+`egressguard run` says how when it starts.
 
-- **It is not enforcement.** Anything that ignores `HTTPS_PROXY` goes around it (for example PowerShell 5.1's
-  `Invoke-WebRequest`). Clients that pin certificates fail rather than leak.
-- It does not scan model traffic: a secret typed into a prompt still reaches the model provider.
-- Detection is regex and exact match; encoded or split secrets can slip through.
-- Not yet tested with Codex, MCP servers or on macOS.
+## Session report
 
-## Links
+```console
+egressguard report                                          # sessions, newest first, then totals
+egressguard report --last                                   # digest of the latest session
+egressguard report --session 0304c29e                       # digest of one session
+egressguard report --last --format markdown > session.md    # for a pull request or audit evidence
+```
 
-[Source and full README](https://github.com/ftaakash/agent-egress-dlp) ·
-[Changelog](https://github.com/ftaakash/agent-egress-dlp/blob/main/CHANGELOG.md) ·
-[Dependency licences](https://github.com/ftaakash/agent-egress-dlp/blob/main/docs/licences.md) ·
-[Security policy](https://github.com/ftaakash/agent-egress-dlp/blob/main/SECURITY.md) ·
-[Report an issue](https://github.com/ftaakash/agent-egress-dlp/issues)
+```text
+What left the machine
+  Host                                      Forwarded  Redacted  Blocked (not sent)  Methods       Paths
+  tools.example.test                                0         3                   4  POST, GET     /upload, /fetch, /search
 
-MIT licensed. Built on [mitmproxy](https://mitmproxy.org/).
+Blocked and redacted, by rule
+  Rule                  Action    Where                     Hosts                           Count
+  email                 dropped   header:User-Agent         tools.example.test                  4
+  aws_access_key        block     body                      tools.example.test                  3
+  email                 redact    header:User-Agent         tools.example.test                  3
+  registered_secret     block     url                       tools.example.test                  1
+```
+
+The digest also lists which model hosts were passed through. `dropped` marks findings inside a blocked request.
+Reports hold no matched values.
+
+## Compatibility
+
+| | Tested |
+|---|---|
+| **OS** | Windows 11, Ubuntu (CI) |
+| **Python** | 3.12, 3.14 |
+| **Agents** | Claude Code 2.1.330 on Windows, end to end ([output](https://github.com/ftaakash/agent-egress-dlp/blob/main/docs/real-agent-claude-code.txt)) |
+| **Clients** | Python, Schannel curl 8.18 and 8.22, Node 24, Git for Windows 2.53 |
+| **Not yet tested** | Codex, MCP servers, macOS, HTTP/2, streaming, real WebSocket traffic |
+
+## Security
+
+- **Tested against bypasses:** a [bypass test suite](https://github.com/ftaakash/agent-egress-dlp/blob/main/docs/security/bypass-tests.md) covers encodings,
+  compression, byte-order marks, look-alike hosts, fake TLS server names, a stopped proxy and slow-regex
+  inputs. Techniques it does not catch are listed there.
+- **Checked on every push:** tests on Windows and Linux, dependency audit (pip-audit), Bandit and CodeQL.
+- **Published from CI:** new releases are built, tested and uploaded to PyPI by GitHub Actions through trusted
+  publishing, with no stored token.
+- **Reporting a vulnerability:** privately, through GitHub's private vulnerability reporting. See
+  [SECURITY.md](https://github.com/ftaakash/agent-egress-dlp/blob/main/SECURITY.md).
+
+## Limits
+
+- **Not enforcement.** Anything that ignores `HTTPS_PROXY` goes around it, for example PowerShell 5.1's
+  `Invoke-WebRequest`, `curl -q`, or libraries with their own HTTP agent. DNS lookups, git over SSH and other
+  non-HTTP traffic never pass through the proxy. Clients that pin certificates fail rather than leak.
+- **Model traffic is not scanned.** A secret typed into a prompt reaches the model provider.
+- **Regex and exact match only.** Encoded, split or unregistered secrets without a known format are missed.
+- `NO_PROXY` is removed for the agent, so local HTTP services also go through the proxy.
+- The per-session curl config replaces your `~/.curlrc` for that session and sets Schannel's revocation check to
+  best effort.
+
+## Package
+
+| | |
+|---|---|
+| **PyPI** | [`agent-egress-dlp`](https://pypi.org/project/agent-egress-dlp/) |
+| **Command / import** | `egressguard` (entry point `egressguard.cli:main`) |
+| **Python** | 3.12 or newer |
+| **Dependencies** | `mitmproxy>=12.3,<13`, `cryptography>=42`, `certifi`, `ruamel.yaml>=0.18` |
+| **Extras** | `dev`: `pytest`, `ruff`, `mypy` |
+| **Typed** | ships `py.typed`; checked with `mypy --strict` |
+| **Wheel** | pure Python (`py3-none-any`), about 40 KB |
+| **Install size** | about 42 packages, 83 MB on Windows (mostly mitmproxy) |
+| **Licence** | MIT; all dependency licences reviewed in [docs/licences.md](https://github.com/ftaakash/agent-egress-dlp/blob/main/docs/licences.md) |
+
+## Links and contributing
+
+[Source and full documentation](https://github.com/ftaakash/agent-egress-dlp) on GitHub.
+
+
+Bug reports and results from other agents are welcome: [open an issue](https://github.com/ftaakash/agent-egress-dlp/issues/new)
+with the agent and its version, your OS, and the output of `egressguard report --last` (it holds no matched
+values). Development setup: [CONTRIBUTING.md](https://github.com/ftaakash/agent-egress-dlp/blob/main/CONTRIBUTING.md). Changes: [CHANGELOG.md](https://github.com/ftaakash/agent-egress-dlp/blob/main/CHANGELOG.md).
+
+---
+
+<p align="center">
+  MIT licensed · built on <a href="https://mitmproxy.org/">mitmproxy</a> ·
+  <a href="https://pypi.org/project/agent-egress-dlp/">PyPI</a> ·
+  <a href="https://github.com/ftaakash/agent-egress-dlp/releases">Releases</a> ·
+  <a href="https://github.com/ftaakash/agent-egress-dlp/blob/main/SECURITY.md">Security</a>
+</p>

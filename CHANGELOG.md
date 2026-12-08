@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Releases are published to PyPI by GitHub Actions (`.github/workflows/publish.yml`) through trusted
+  publishing: publishing a GitHub release tests, builds and uploads the package, then attaches the files and
+  `SHA256SUMS` to the release.
+- README and PyPI page rewritten around features.
+
 ## 0.4.1 - 2026-12-08
 
 - Published on PyPI as **`agent-egress-dlp`**: PyPI refused the name `egressguard` as too similar to an existing
