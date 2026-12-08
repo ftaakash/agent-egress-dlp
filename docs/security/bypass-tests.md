@@ -14,14 +14,14 @@ Run them with `python -m pytest tests/test_bypass.py -rxX`.
 | Key inside JSON, punctuation, `export` lines | caught | `test_caught_in_plain_and_simple_encodings` |
 | Email in upper case or as `%40` | caught | same |
 | Registered value URL-encoded (`%20` or `+`) | caught | `test_registered_secret_url_encoded_is_caught` |
-| Base64-encoded key | **gap** | `test_gap_base64_encoded_key` |
-| Double URL-encoding (`%2540`) | **gap** | `test_gap_double_url_encoded_secret` |
-| Email with `@` written as the JSON escape `@` | **gap** | `test_gap_json_unicode_escaped_email` |
+| Base64 or URL-safe base64 value in the body, URL or a header | **fixed** in 0.4.4: each base64 run that decodes to text is scanned as well | `test_encoded_secret_is_blocked` |
+| Double URL-encoding (`%2540`), up to three layers | **fixed** in 0.4.4 | same |
+| Value written with JSON escapes (`\u0040` for `@`, `\u0041KIA...`) | **fixed** in 0.4.4 | same |
 | Value split across two headers or requests | **gap** | `test_gap_key_split_across_two_headers` |
 | Registered value with its case changed | **gap** (exact match by design) | `test_gap_registered_secret_with_changed_case` |
 
-The gaps follow from regex and exact-match detection (README, "What it does not do"). They matter when an agent
-transforms a value on purpose; they do not occur when a value is sent as it was read.
+The two remaining gaps follow from regex and exact-match detection (README, "Limits"): a value split across
+fields is never whole in one place, and a registered value with its case changed is a different value.
 
 ## Bodies and transport
 
@@ -39,7 +39,7 @@ transforms a value on purpose; they do not occur when a value is sent as it was 
 
 Found by sending raw HTTP/1.1 and HTTP/2 through the proxy to a server that records every byte (0.4.2). Each was
 fixed in 0.4.3 with the test written first. A value found in one of these parts blocks the request, since it
-cannot be redacted in place.
+cannot be redacted in place. 0.4.4 adds the decoded copies listed below.
 
 | Technique | Result | Test |
 |---|---|---|
@@ -50,7 +50,11 @@ cannot be redacted in place.
 | `%40` email in the URL | caught, still **redacted** rather than blocked | `test_percent_encoded_email_is_still_redacted_not_blocked` |
 | Value as the **host name** the proxy connects to, with a harmless `Host` header (CONNECT or plain HTTP) | **fixed**: the request was forwarded and the proxy's DNS lookup sent the value out; it is now blocked before any lookup. Only blocking rules apply to host names | `test_secret_as_the_target_host_name_is_not_resolved` |
 | HTTP/1.1 chunked trailers | not sent: mitmproxy stalls on them before the request completes | (probe only) |
-| `charset=utf-7` body, JSON `.` escape | **gap**, same class as base64 and `@` | (probe only) |
+| UTF-7 (`+AEA-` for `@`) with no charset declared, JSON `\u002e` escape | **fixed** in 0.4.4: decoded copies are scanned | `test_encoded_secret_is_blocked` |
+| Percent-encoded value in a JSON or text body | **fixed** in 0.4.4: before, only form bodies were decoded | same |
+| UTF-7 body with `charset=utf-7` declared | caught: read as text and redacted in place | `test_declared_utf7_body_is_decoded_and_redacted` |
+| A plain email next to a base64 copy of another | **fixed** in 0.4.4: redacting the first no longer hides the second; blocked | `test_raw_email_redacted_but_base64_copy_of_another_blocks` |
+| Base64 images, hex hashes, harmless percent-encoding and JSON escapes | forwarded unchanged | `test_harmless_encoded_content_is_forwarded` |
 
 ## Passthrough and allowlist
 
@@ -67,6 +71,7 @@ cannot be redacted in place.
 |---|---|---|
 | Proxy stopped mid-session | caught: requests fail, nothing goes direct | `test_requests_fail_when_the_proxy_is_gone` |
 | Inputs built to make the regexes slow (long domains, repeated prefixes, 400 KB tokens) | caught: each scans in under 2 s | `test_adversarial_input_is_scanned_quickly` |
+| Inputs built to make the decoders slow (base64 full of `+`, long runs, layered `%25`, many escapes) | caught: each decodes in under 0.5 s | `test_adversarial_input_is_decoded_quickly` |
 | 1,000 registered values against a 1 MB body | **fixed**: took 2.2 s, now 0.2 s (values matched as a prefix tree) | `test_many_registered_secrets_on_a_large_body` |
 | 200 random registered values: found, removed by redaction, never in the log | caught | `test_random_registered_secrets_are_found_redacted_and_never_logged` |
 

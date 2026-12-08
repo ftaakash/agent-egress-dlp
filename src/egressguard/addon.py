@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
+import re
 from pathlib import Path
-from urllib.parse import unquote, unquote_plus
+from urllib.parse import unquote_plus
 
 from mitmproxy import ctx, http, tcp, tls
 from mitmproxy.proxy.server_hooks import ServerConnectionHookData
@@ -34,6 +37,55 @@ _FIXED_PLACES = (
 def _fixed_place(where: str) -> bool:
     """A request part whose value cannot be redacted in place."""
     return where.startswith(_FIXED_PLACES)
+
+
+# Decoded copies scanned besides the text as sent. An agent sending to a server its attacker controls can
+# encode a value any way that server will undo, so these go beyond what a standard server would decode.
+_PERCENT_ROUNDS = 3  # `%2541` -> `%41` -> `A`
+_JSON_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+# A UTF-7 shift starts with `+` and a base64 character (`+AEA-` is `@`). Only the start is matched: a
+# pattern for the whole shift backtracks quadratically on base64 data full of `+`; the codec is linear.
+_UTF7_SHIFT = re.compile(r"\+[A-Za-z0-9/]")
+_BASE64_RUN = re.compile(r"[A-Za-z0-9+/_-]{16,}={0,2}")
+_PRINTABLE = bytes(range(32, 127)) + b"\t\n\r"
+
+
+def _base64_text(run: str) -> str | None:
+    """`run` decoded as standard or URL-safe base64 if the result is text; None for binary or invalid data."""
+    data = run.rstrip("=").replace("-", "+").replace("_", "/")
+    if len(data) % 4 == 1:
+        data = data[:-1]
+    try:
+        raw = base64.b64decode(data + "=" * (-len(data) % 4), validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    # Text only: images and other binary data decode to bytes that cannot hold a readable value, and random
+    # identifiers (hashes, IDs) that happen to be valid base64 decode to binary too.
+    if not raw or len(raw.translate(None, _PRINTABLE)) > len(raw) // 10:
+        return None
+    return raw.decode("latin-1")
+
+
+def _decoded_views(text: str) -> list[str]:
+    """Copies of `text` with percent-encoding (up to 3 layers), JSON escapes, UTF-7 and base64 undone."""
+    views: list[str] = []
+    current = text
+    for _ in range(_PERCENT_ROUNDS):
+        if "%" not in current:
+            break
+        plain = unquote_plus(current)
+        if plain == current:
+            break
+        views.append(plain)
+        current = plain
+    if "\\u" in text:
+        views.append(_JSON_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text))
+    if "-" in text and _UTF7_SHIFT.search(text):
+        views.append(text.encode("utf-8").decode("utf-7", errors="replace"))
+    pieces = [p for m in _BASE64_RUN.finditer(text) if (p := _base64_text(m.group())) is not None]
+    if pieces:
+        views.append("\n".join(pieces))
+    return views
 
 
 def _same_as_bytes(content: bytes, text: str) -> bool:
@@ -304,10 +356,10 @@ class EgressGuard:
     ) -> list[Finding]:
         """Findings in parts of the request that cannot be rewritten in place.
 
-        The method, header names, trailers, the host name the proxy would connect to, and percent-decoded
-        copies of the URL, header values and form bodies (a server decodes `%41KIA...` to the key). A value
-        found only in a decoded copy is reported there; one also found in the raw text keeps its raw finding,
-        so a `%40` email is still redacted in place.
+        The method, header names, trailers, the host name the proxy would connect to, and decoded copies of
+        the URL, header values and body (percent-encoding, JSON escapes, UTF-7, base64: a server can undo any
+        of them). A value found in the text as sent keeps that finding, so a `%40` email is still redacted in
+        place.
         """
         req = flow.request
         scan = self.scanner.scan
@@ -317,20 +369,24 @@ class EgressGuard:
         for name, value in req.trailers.items(multi=True) if req.trailers else []:
             out += scan(name, f"trailer-name:{name}") + scan(value, f"trailer:{name}")
 
-        seen = {(f.rule, f.where) for f in raw}
+        def decoded(text: str, found: list[Finding], where: str) -> None:
+            # Values already found in the text as sent are taken out first: they are handled there (a `%40`
+            # email is redacted in place). Anything a decoded copy still shows could not be redacted.
+            if not _decoded_views(text):
+                return
+            if found:
+                text = redact(text, found)
+            seen: set[tuple[str, str]] = set()
+            for view in _decoded_views(text):
+                for f in scan(view, where):
+                    if (f.rule, f.value) not in seen:
+                        seen.add((f.rule, f.value))
+                        out.append(f)
 
-        def decoded(text: str, plain: str, base: str, where: str) -> None:
-            if plain != text:
-                out.extend(f for f in scan(plain, where) if (f.rule, base) not in seen)
-
-        if "%" in req.path:
-            decoded(req.path, unquote_plus(req.path), "url", "url-decoded")
+        decoded(req.path, [f for f in raw if f.where == "url"], "url-decoded")
         for name, value in headers:
-            if "%" in value:
-                decoded(value, unquote(value), f"header:{name}", f"header-decoded:{name}")
-        content_type = req.headers.get("content-type", "").lower()
-        if "x-www-form-urlencoded" in content_type and ("%" in body or "+" in body):
-            decoded(body, unquote_plus(body), "body", "body-decoded")
+            decoded(value, scan(value, f"header:{name}"), f"header-decoded:{name}")
+        decoded(body, [f for f in raw if f.where == "body"], "body-decoded")
 
         # The host name: a value there would be sent out by the DNS lookup before any connection. Only
         # blocking rules apply; a redact rule (such as the OS user name) cannot be removed from a host name,

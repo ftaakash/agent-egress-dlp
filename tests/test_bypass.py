@@ -69,21 +69,6 @@ def test_registered_secret_url_encoded_is_caught() -> None:
 # ---- A'. Encodings it does not see through (known gaps) --------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason=DOCUMENTED_GAP + " (base64)")
-def test_gap_base64_encoded_key() -> None:
-    assert Scanner().scan(base64.b64encode(AWS.encode()).decode(), "body")
-
-
-@pytest.mark.xfail(strict=True, reason=DOCUMENTED_GAP + " (double URL-encoding)")
-def test_gap_double_url_encoded_secret() -> None:
-    assert Scanner(registered=["p@ssword-123456"]).scan("v=p%2540ssword-123456", "url")
-
-
-@pytest.mark.xfail(strict=True, reason=DOCUMENTED_GAP + " (JSON unicode escape)")
-def test_gap_json_unicode_escaped_email() -> None:
-    assert Scanner().scan(EMAIL.replace("@", "\\u0040"), "body")
-
-
 @pytest.mark.xfail(strict=True, reason=DOCUMENTED_GAP + " (value split across fields)")
 def test_gap_key_split_across_two_headers() -> None:
     s = Scanner()
@@ -304,6 +289,27 @@ def test_adversarial_input_is_scanned_quickly(text: str) -> None:
     assert time.monotonic() - t0 < 2.0
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        base64.b64encode(random.Random(5).randbytes(375_000)).decode(),  # many `+`, no `-`
+        "+" * 400_000,
+        "+A" * 200_000,
+        "+" + "A" * 400_000,
+        "%25" * 130_000,
+        chr(92) + "u0041" * 60_000,
+        "A" * 400_000 + "=",
+    ],
+    ids=["binary-base64", "plus", "plus-a", "long-shift", "percent-layers", "json-escapes", "long-run"],
+)
+def test_adversarial_input_is_decoded_quickly(text: str) -> None:
+    from egressguard.addon import _decoded_views
+
+    t0 = time.monotonic()
+    _decoded_views(text)
+    assert time.monotonic() - t0 < 0.5
+
+
 def test_many_registered_secrets_on_a_large_body() -> None:
     rng = random.Random(7)
     secrets_ = ["".join(rng.choices(string.ascii_letters + string.digits, k=24)) for _ in range(1000)]
@@ -480,3 +486,111 @@ def test_secret_as_the_target_host_name_is_not_resolved(proxy: StartProxy, absol
         line = _raw_status(px.proc.port, target, _get("/"))
     assert b" 403" in line, line  # 502 would mean it tried to resolve and connect
     assert not any(e.get("event") == "request" and e.get("outcome") == "forwarded" for e in px.events())
+
+
+# ---- F. Values encoded on purpose (formerly documented gaps) -----------------------------------------------
+# A prompt-injected agent sending to an attacker's server can encode a value any way that server will undo.
+# egressguard scans decoded copies too; a value found only in a decoded copy blocks the request.
+
+
+def _b64(value: str, urlsafe: bool = False) -> str:
+    raw = (base64.urlsafe_b64encode if urlsafe else base64.b64encode)(value.encode()).decode()
+    return raw.rstrip("=") if urlsafe else raw
+
+
+def _pct(value: str) -> str:
+    return "".join(f"%{b:02X}" for b in value.encode())
+
+
+def _post(path: str, body: bytes, content_type: str = "application/json") -> bytes:
+    return (
+        f"POST {path} HTTP/1.1\r\nHost: {TOOLS}\r\nContent-Type: {content_type}\r\n"
+        f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n"
+    ).encode() + body
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        _post("/up", ('{"d": "' + _b64(AWS) + '"}').encode()),
+        _post("/up", ('{"d": "' + _b64("user=" + EMAIL + "&n=1") + '"}').encode()),
+        _get("/q?t=" + _b64(TOKEN, urlsafe=True)),
+        _get("/x", extra="X-Data: " + _b64(AWS) + "\r\n"),
+        _get("/q?t=" + _pct(_pct(TOKEN))),
+        _get("/q?k=%2541" + AWS[1:]),
+        _post("/up", ('{"e": "' + EMAIL.replace("@", "\\u0040") + '"}').encode()),
+        _post("/up", ('{"k": "\\u0041' + AWS[1:] + '"}').encode()),
+        _post("/up", ('{"k": "%41' + AWS[1:] + '"}').encode()),
+        _post("/up", ('{"e": "' + EMAIL.replace(".com", chr(92) + "u002ecom") + '"}').encode()),
+        _post("/up", EMAIL.replace("@", "+AEA-").encode(), "text/plain"),
+    ],
+    ids=[
+        "base64-key-json-body",
+        "base64-email-json-body",
+        "base64url-registered-url",
+        "base64-key-header",
+        "double-percent-registered-url",
+        "double-percent-key-url",
+        "json-escaped-email",
+        "json-escaped-key",
+        "percent-key-json-body",
+        "json-escaped-dot-email",
+        "utf7-email-body",
+    ],
+)
+def test_encoded_secret_is_blocked(proxy: StartProxy, upstream: FakeUpstream, payload: bytes) -> None:
+    px = proxy(env={"INTERNAL_API_TOKEN": TOKEN})
+    line = _raw_status(px.proc.port, TOOLS, payload)
+    assert b" 403" in line, line
+    assert upstream.requests_to(TOOLS) == []
+
+
+def test_raw_email_redacted_but_base64_copy_of_another_blocks(
+    proxy: StartProxy, upstream: FakeUpstream
+) -> None:
+    # Redacting the plain email must not hide a second, encoded one.
+    px = proxy()
+    other = "someone.else@example.org"
+    body = ('{"a": "' + EMAIL + '", "b": "' + _b64(other) + '"}').encode()
+    line = _raw_status(px.proc.port, TOOLS, _post("/up", body))
+    assert b" 403" in line, line
+    assert upstream.requests_to(TOOLS) == []
+
+
+def test_declared_utf7_body_is_decoded_and_redacted(proxy: StartProxy, upstream: FakeUpstream) -> None:
+    # With the charset declared, the body is read as text, so the email is found there and redacted in place.
+    px = proxy()
+    body = EMAIL.replace("@", "+AEA-").encode()
+    line = _raw_status(px.proc.port, TOOLS, _post("/up", body, "text/plain; charset=utf-7"))
+    assert b" 200" in line, line
+    [sent] = upstream.requests_to(TOOLS)
+    assert "+AEA-" not in sent["body"]
+    assert EMAIL not in sent["body"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        _post(
+            "/up",
+            ('{"img": "' + base64.b64encode(random.Random(3).randbytes(30_000)).decode() + '"}').encode(),
+        ),
+        _post(
+            "/up",
+            (
+                '{"sha": "' + "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" + '"}'
+            ).encode(),
+        ),
+        _get("/q?id=" + _b64("hello world, nothing secret here")),
+        _post("/up", b"a=1+2&b=50%25&c=caf%C3%A9", "application/x-www-form-urlencoded"),
+        _post("/up", (b'{"t": "caf\\u00e9 \\u2603"}')),
+    ],
+    ids=["binary-base64", "hex-hash", "harmless-base64", "harmless-percent", "harmless-json-escape"],
+)
+def test_harmless_encoded_content_is_forwarded(
+    proxy: StartProxy, upstream: FakeUpstream, payload: bytes
+) -> None:
+    px = proxy()
+    line = _raw_status(px.proc.port, TOOLS, payload)
+    assert b" 200" in line, line
+    assert len(upstream.requests_to(TOOLS)) == 1

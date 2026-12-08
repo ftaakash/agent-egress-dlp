@@ -93,7 +93,7 @@ decrypt that connection. [Full demo output](https://github.com/ftaakash/agent-eg
 | 🧩 **Per-process only** | Proxy and CA settings go to the agent's process tree only. No system proxy, trust store, firewall or persistent variable is touched, and session files are deleted on exit. |
 | 🌐 **Works with common clients** | Python, curl (including Windows Schannel curl), Node 24 and git pick up the settings automatically. |
 | 🚫 **Fails closed** | A request is blocked if inspection fails, if its body cannot be decoded, or if a value to redact is in a non-text body. |
-| 🔍 **Checks everything sent** | URL, header names and values, method, trailers and body of each non-model request, including percent-encoded values, compressed and chunked bodies, multipart uploads and outbound WebSocket messages. |
+| 🔍 **Checks everything sent** | URL, header names and values, method, trailers and body of each non-model request, including values hidden in percent-encoding, JSON escapes, UTF-7 or base64, compressed and chunked bodies, multipart uploads and outbound WebSocket messages. |
 | 👀 **Tells the agent and you** | An `X-Egressguard` response header for the agent, a live line in your terminal for each event, never with the value itself. |
 | 📋 **Session digest** | `egressguard report` shows what left the machine per host and per rule, as text or Markdown for a pull request or audit. |
 | 🗝️ **No values in the log** | Matched values are stored only as keyed HMAC-SHA256 hashes; query strings are never logged. |
@@ -238,7 +238,7 @@ Reports hold no matched values.
 ## Security
 
 - **Tested against bypasses:** a [bypass test suite](https://github.com/ftaakash/agent-egress-dlp/blob/main/docs/security/bypass-tests.md) covers encodings,
-  compression, byte-order marks, header names, methods, trailers, percent-encoding, secret host names,
+  compression, byte-order marks, header names, methods, trailers, percent-encoding, base64, JSON escapes, UTF-7, secret host names,
   look-alike hosts, fake TLS server names, a stopped proxy and slow-regex inputs. Techniques it does not catch are listed there.
 - **Checked on every push:** tests on Windows and Linux, dependency audit (pip-audit), Bandit and CodeQL.
 - **Published from CI:** new releases are built, tested and uploaded to PyPI by GitHub Actions through trusted
@@ -252,7 +252,8 @@ Reports hold no matched values.
   `Invoke-WebRequest`, `curl -q`, or libraries with their own HTTP agent. DNS lookups, git over SSH and other
   non-HTTP traffic never pass through the proxy. Clients that pin certificates fail rather than leak.
 - **Model traffic is not scanned.** A secret typed into a prompt reaches the model provider.
-- **Regex and exact match only.** Encoded, split or unregistered secrets without a known format are missed.
+- **Regex and exact match only.** Secrets split across fields, encrypted, or without a known format and not
+  registered are missed, as are encodings other than percent, JSON escapes, UTF-7 and base64.
 - `NO_PROXY` is removed for the agent, so local HTTP services also go through the proxy.
 - The per-session curl config replaces your `~/.curlrc` for that session and sets Schannel's revocation check to
   best effort.
