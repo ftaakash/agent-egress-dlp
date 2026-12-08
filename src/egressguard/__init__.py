@@ -1,3 +1,3 @@
 """egressguard: content-aware egress DLP for coding agents' non-model traffic."""
 
-__version__ = "0.4.3"
+__version__ = "0.4.4"

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.4.4 - 2026-12-09
+
+Faster, much lower memory under large uploads, and values hidden in common encodings are now caught. Measured
+results and the scripts behind them: `docs/performance.md`.
+
+- **Encoded values are caught** (security): besides the text as sent, the URL, header values and body are
+  scanned with up to three layers of percent-encoding undone (in any body, not only forms), JSON `\uXXXX`
+  escapes undone, UTF-7 undone, and each base64 or URL-safe base64 run that decodes to text. A value found only
+  in a decoded copy blocks the request; a `%40` email is still redacted in place, and a second, encoded value next
+  to a redacted one is no longer hidden by that redaction. Closes three documented gaps (base64, double
+  URL-encoding, JSON escapes); two remain by design (a value split across fields, a registered value with its case
+  changed).
+- **Memory**: finished requests sit in reference cycles and waited for Python's cycle collector, which counts
+  objects, not bytes; with 500 KB uploads from 100 clients the proxy settled near 2.1 GB on Windows (Python 3.14).
+  A full collection now runs after every 64 MB of bodies (at most once every 5 s), and on glibc the freed heap is
+  returned to the OS: 119 to 305 MB over 22,500 uploads.
+- **Speed**: a text body was scanned twice (as text and as bytes); the byte view is now used only when decoding
+  changed ASCII on the wire. Mixed traffic from 100 clients: 37 to 64 requests/s on Windows.
+- **Performance scripts** in `scripts/perf/` (load, memory, scan cost), with a smoke test in CI; README section
+  "Performance".
+- Test servers accept bursts of connections (listen backlog 128 instead of 5).
+
 ## 0.4.3 - 2026-12-09
 
 Security: four bypasses found by sending raw HTTP/1.1 and HTTP/2 through the proxy. Upgrade from 0.4.2 or
