@@ -132,3 +132,39 @@ def test_allowlisted_value_in_url_path_is_not_logged_in_clear(
     log = (tmp_path / "l.jsonl").read_text(encoding="utf-8")
     assert token not in log
     assert "/bot[REDACTED:registered_secret]/sendMessage" in log
+
+
+class CountingScanner(Scanner):
+    def __init__(self) -> None:
+        super().__init__()
+        self.body_scans = 0
+
+    def scan(self, text: str, where: str) -> list:  # type: ignore[override,type-arg]
+        if len(text) >= 100_000:
+            self.body_scans += 1
+        return super().scan(text, where)
+
+
+@pytest.mark.parametrize(
+    ("content_type", "body"),
+    [
+        ("text/plain", b"x" * 200_000),
+        ("application/json; charset=utf-8", ('{"a": "' + "été " * 40_000 + '"}').encode()),
+    ],
+    ids=["ascii", "utf8"],
+)
+def test_a_text_body_is_scanned_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content_type: str, body: bytes
+) -> None:
+    # A large body was scanned twice (as text, then as Latin-1 bytes), halving throughput. The byte view is
+    # needed only when it can show something the text view does not.
+    monkeypatch.setenv("EGRESSGUARD_HOME", str(tmp_path))
+    scanner = CountingScanner()
+    addon = EgressGuard(Policy.default(), scanner, EventLog(tmp_path / "l.jsonl", "t"), resolve={})
+    f = tflow.tflow()
+    f.request.method = "POST"
+    f.request.headers["Content-Type"] = content_type
+    f.request.content = body
+    addon.request(f)
+    assert f.response is None
+    assert scanner.body_scans == 1

@@ -36,6 +36,19 @@ def _fixed_place(where: str) -> bool:
     return where.startswith(_FIXED_PLACES)
 
 
+def _same_as_bytes(content: bytes, text: str) -> bool:
+    """True when `text` is `content` read as UTF-8 or Latin-1.
+
+    Both keep every ASCII byte as the same character, so scanning the bytes again could find nothing the text
+    scan did not. Any other decoding (a UTF-16 byte-order mark, a misleading charset) may turn ASCII on the
+    wire into other characters, and then the bytes must be scanned too.
+    """
+    try:
+        return content.decode("utf-8") == text
+    except UnicodeDecodeError:
+        return content.decode("latin-1") == text
+
+
 def _block(flow: http.HTTPFlow, text: str, notice: str = "blocked") -> None:
     flow.response = http.Response.make(
         403,
@@ -224,12 +237,13 @@ class EgressGuard:
         headers = list(req.headers.items(multi=True))
         all_findings = self.scanner.scan_request(req.path, headers, body)
         all_findings += self._fixed_place_findings(flow, host, headers, body, all_findings)
-        if text_ok and req.raw_content:
+        content = req.get_content(strict=True) or b""
+        if text_ok and content and not _same_as_bytes(content, body):
             # A misleading charset or byte-order mark can decode ASCII on the wire into other characters. Scan
             # the bytes too (Latin-1 maps each byte to one character); values only they show are judged from
             # the bytes, and such a body is never redacted in place.
             seen = {f.value for f in all_findings if f.where == "body"}
-            byte_view = (req.get_content(strict=True) or b"").decode("latin-1")
+            byte_view = content.decode("latin-1")
             hidden = [f for f in self.scanner.scan(byte_view, "body") if f.value not in seen]
             if hidden:
                 all_findings += hidden
