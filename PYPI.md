@@ -229,17 +229,40 @@ Reports hold no matched values.
 
 | | Tested |
 |---|---|
-| **OS** | Windows 11, Ubuntu (CI) |
+| **OS** | Windows 11, Ubuntu (CI), Ubuntu 24.04 under WSL 2 (load and memory) |
 | **Python** | 3.12, 3.14 |
 | **Agents** | Claude Code 2.1.330 on Windows, end to end ([output](https://github.com/ftaakash/agent-egress-dlp/blob/main/docs/real-agent-claude-code.txt)) |
 | **Clients** | Python, Schannel curl 8.18 and 8.22, Node 24, Git for Windows 2.53 |
-| **Not yet tested** | Codex, MCP servers, macOS, HTTP/2, streaming, real WebSocket traffic |
+| **Not yet tested** | Codex, MCP servers, macOS, HTTP/2 from real clients (tested with raw HTTP/2 frames), streaming, real WebSocket traffic |
+
+## Performance
+
+Measured on one machine (Intel Core i5-14600K, 32 GB) with fake servers on the same host and a new TLS
+connection for every request, the most expensive case. Windows 11 with Python 3.14; Linux is Ubuntu 24.04 under
+WSL 2 with Python 3.12. Method, scripts and full results: [docs/performance.md](https://github.com/ftaakash/agent-egress-dlp/blob/main/docs/performance.md).
+
+| | Windows | Linux |
+|---|---|---|
+| ⚡ **Mixed traffic**: 6,000 requests from 100 concurrent clients (clean, key in body, email in header, token in URL, 500 KB uploads with and without a key) | **64 requests/s** | **79 requests/s** |
+| 🔒 **Secrets that got through** in that run | **0** | **0** |
+| ✅ **Wrong outcomes** (every block, redaction and forward checked) | **0** of 6,000 | **0** of 6,000 |
+| 📦 **500 KB uploads** from 100 concurrent clients | **23 to 27 requests/s** | **36 requests/s** |
+| 🧠 **Memory** while uploading 500 KB bodies non-stop (22,500 uploads, 11 GB, on Windows) | **119 to 305 MB**, no growth over time | **189 to 323 MB** |
+| 💤 **Memory at idle** | about 80 MB | about 70 MB |
+| 🔬 **Scan time** for one 500 KB body | 27 to 33 ms | |
+| 🛡️ **Inputs built to be slow** (long domains, 400 KB tokens, base64 full of `+`, layered `%25`) | scanned in under 2 s, decoded in under 0.5 s | |
+
+Compared with 0.4.3 on the same machine: mixed traffic went from 37 to 64 requests/s (p95 latency from 3.4 s to
+1.9 s), and memory under the same uploads from about 2.1 GB to at most about 305 MB. The proxy is one Python
+process; its throughput is bounded by TLS handshakes and scanning, and the latency figures in the full results are
+with 100 clients queueing on it at once.
 
 ## Security
 
 - **Tested against bypasses:** a [bypass test suite](https://github.com/ftaakash/agent-egress-dlp/blob/main/docs/security/bypass-tests.md) covers encodings,
-  compression, byte-order marks, header names, methods, trailers, percent-encoding, base64, JSON escapes, UTF-7, secret host names,
-  look-alike hosts, fake TLS server names, a stopped proxy and slow-regex inputs. Techniques it does not catch are listed there.
+  compression, byte-order marks, header names, methods, trailers, percent-encoding, base64, JSON escapes,
+  UTF-7, secret host names, look-alike hosts, fake TLS server names, a stopped proxy and slow inputs. The two
+  techniques it does not catch are listed there.
 - **Checked on every push:** tests on Windows and Linux, dependency audit (pip-audit), Bandit and CodeQL.
 - **Published from CI:** new releases are built, tested and uploaded to PyPI by GitHub Actions through trusted
   publishing, with no stored token.
