@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.2 - 2026-12-08
 
 - Releases are published to PyPI by GitHub Actions (`.github/workflows/publish.yml`) through trusted
   publishing: publishing a GitHub release tests, builds and uploads the package, then attaches the files and
