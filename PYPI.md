@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <a href="https://pypi.org/project/egressguard/"><img alt="PyPI" src="https://img.shields.io/pypi/v/egressguard"></a>
-  <a href="https://pypi.org/project/egressguard/"><img alt="Python" src="https://img.shields.io/pypi/pyversions/egressguard"></a>
+  <a href="https://pypi.org/project/agent-egress-dlp/"><img alt="PyPI" src="https://img.shields.io/pypi/v/agent-egress-dlp"></a>
+  <a href="https://pypi.org/project/agent-egress-dlp/"><img alt="Python" src="https://img.shields.io/pypi/pyversions/agent-egress-dlp"></a>
   <a href="https://github.com/ftaakash/agent-egress-dlp/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ftaakash/agent-egress-dlp/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/ftaakash/agent-egress-dlp/blob/main/LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-blue"></a>
 </p>
@@ -30,8 +30,10 @@ $ egressguard run -- claude
 ## Install
 
 ```console
-$ pip install egressguard
+$ pip install agent-egress-dlp
 ```
+
+The package is named `agent-egress-dlp` on PyPI; the command it installs is `egressguard`.
 
 Python 3.12 or newer. Tested on Windows and Linux; nothing on your system is changed (no system proxy, no
 trust-store install, no persistent environment variables).

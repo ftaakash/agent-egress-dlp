@@ -7,6 +7,7 @@
 <p align="center">
   <a href="https://github.com/ftaakash/agent-egress-dlp/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ftaakash/agent-egress-dlp/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/ftaakash/agent-egress-dlp/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/ftaakash/agent-egress-dlp/actions/workflows/codeql.yml/badge.svg"></a>
+  <a href="https://pypi.org/project/agent-egress-dlp/"><img alt="PyPI" src="https://img.shields.io/pypi/v/agent-egress-dlp"></a>
   <a href="https://github.com/ftaakash/agent-egress-dlp/releases"><img alt="Release" src="https://img.shields.io/github/v/release/ftaakash/agent-egress-dlp"></a>
   <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-blue">
   <img alt="Windows | Linux" src="https://img.shields.io/badge/platform-windows%20%7C%20linux-lightgrey">
@@ -34,12 +35,18 @@ $ egressguard run -- claude
 ```
 
 > [!NOTE]
-> **Under testing.** v0.4.0 is an early (alpha) release. It is tested in CI on Windows and Linux and
+> **Under testing.** v0.4.1 is an early (alpha) release. It is tested in CI on Windows and Linux and
 > [end to end with Claude Code](#tested-with-a-real-agent) on Windows, but not yet with Codex, MCP servers or
 > on macOS, and its options may still change between versions. Try it on non-critical work first, and please
 > [tell me what happened](#feedback-wanted).
 
-## New in 0.4.0
+## New in 0.4.x
+
+**0.4.1:** on PyPI as **`agent-egress-dlp`** (`pip install agent-egress-dlp`). PyPI refused the name
+`egressguard` as too similar to an existing project. The command and the import name are still `egressguard`, and
+the code is the same as 0.4.0.
+
+**0.4.0:**
 
 > [!IMPORTANT]
 > **If you run 0.3.1 or earlier, upgrade.** This release fixes two flaws from a security scan and four bypasses.
@@ -70,20 +77,23 @@ The agent also makes its own requests, and those carry data too:
 You need Python 3.12 or newer, on Windows or Linux. Installing changes nothing on your system: no system proxy,
 no trust-store change, no persistent environment variables.
 
-**From the release wheel** (recommended for now):
+**From PyPI** (recommended), into a virtual environment:
 
 ```console
 py -m venv .venv
-.venv\Scripts\python -m pip install https://github.com/ftaakash/agent-egress-dlp/releases/download/v0.4.0/egressguard-0.4.0-py3-none-any.whl
+.venv\Scripts\python -m pip install agent-egress-dlp
 .venv\Scripts\egressguard --version
 ```
 
-On Linux, use `python3 -m venv .venv`, then `.venv/bin/python -m pip install <wheel URL>`.
+On Linux, use `python3 -m venv .venv`, `.venv/bin/python -m pip install agent-egress-dlp` and
+`.venv/bin/egressguard --version`. The package is called `agent-egress-dlp`; the command it installs is
+`egressguard`.
 
-**From PyPI:** the package is prepared but not uploaded yet. Once it is, the command will be:
+**From the release wheel**, the same file as on PyPI, attached to the
+[v0.4.1 release](https://github.com/ftaakash/agent-egress-dlp/releases/tag/v0.4.1):
 
 ```console
-pip install egressguard
+.venv\Scripts\python -m pip install https://github.com/ftaakash/agent-egress-dlp/releases/download/v0.4.1/agent_egress_dlp-0.4.1-py3-none-any.whl
 ```
 
 **From source:**
@@ -185,8 +195,8 @@ messages. If inspection itself fails, the request is blocked.
 
 | | |
 |---|---|
-| **Package name** | `egressguard` |
-| **Version** | 0.4.0 (alpha, `Development Status :: 3 - Alpha`) |
+| **Package name** | `agent-egress-dlp` on [PyPI](https://pypi.org/project/agent-egress-dlp/) (import name and command: `egressguard`) |
+| **Version** | 0.4.1 (alpha, `Development Status :: 3 - Alpha`) |
 | **Python** | 3.12 or newer (`requires-python = ">=3.12"`); tested on 3.12 and 3.14 |
 | **Platforms** | Windows and Linux (tested); macOS not yet tested |
 | **Licence** | MIT (SPDX `MIT`, `LICENSE` included in the wheel) |
@@ -194,18 +204,14 @@ messages. If inspection itself fails, the request is blocked.
 | **Dependencies** | `mitmproxy>=12.3,<13`, `cryptography>=42`, `certifi`, `ruamel.yaml>=0.18` |
 | **Extras** | `dev`: `pytest>=8`, `ruff>=0.6`, `mypy>=1.11` |
 | **Typed** | yes: ships `py.typed`, checked with `mypy --strict` |
-| **Files** | pure-Python wheel `egressguard-0.4.0-py3-none-any.whl` (39 KB) and sdist `egressguard-0.4.0.tar.gz` (60 KB) |
+| **Files** | pure-Python wheel `agent_egress_dlp-0.4.1-py3-none-any.whl` (about 40 KB) and sdist `agent_egress_dlp-0.4.1.tar.gz` (about 60 KB) |
 | **Install footprint** | about 42 packages and 83 MB on Windows, almost all from mitmproxy |
 | **PyPI page** | [PYPI.md](PYPI.md) (the package's long description) |
-| **PyPI status** | built, checked with `twine check --strict`, not yet uploaded |
+| **PyPI status** | published; checked with `twine check --strict` before upload |
 
-The wheel and sdist are attached to the [v0.4.0 release](https://github.com/ftaakash/agent-egress-dlp/releases/tag/v0.4.0)
-with a `SHA256SUMS` file. Check a download against it before installing:
-
-```text
-3cb47b45b1ec010702bbbdd41b8f0a83f7fcda2d9d9fc133444020bd5b14e00c  egressguard-0.4.0-py3-none-any.whl
-a9603aab14ff07f9bff81d256eaead133b66e057aca18f5423c1c41bac625215  egressguard-0.4.0.tar.gz
-```
+The same wheel and sdist are attached to the [v0.4.1 release](https://github.com/ftaakash/agent-egress-dlp/releases/tag/v0.4.1)
+with a `SHA256SUMS` file. Check a download against it before installing; PyPI shows the same SHA-256
+values under each file's "view hashes" link.
 
 Keywords: `dlp`, `proxy`, `coding-agents`, `secrets`, `mitmproxy`, `security`, `claude-code`, `codex`, `mcp`.
 Classifiers also list `Environment :: Console`, `Intended Audience :: Developers`,
@@ -456,7 +462,6 @@ mitmproxy is heavy: a clean install pulls in 42 packages (83 MB on Windows). All
 
 See [docs/later.md](docs/later.md). Next up:
 
-- the PyPI upload of 0.4.0;
 - tests with Codex and with real MCP servers over HTTP;
 - a CRL endpoint for the proxy CA, and merging your own curl config instead of replacing it;
 - macOS.

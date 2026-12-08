@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 - 2026-12-08
+
+- Published on PyPI as **`agent-egress-dlp`**: PyPI refused the name `egressguard` as too similar to an existing
+  project. Install with `pip install agent-egress-dlp`; the command, the import name and everything else stay
+  `egressguard`. No code changes from 0.4.0.
+
 ## 0.4.0 - 2026-12-05
 
 - Bypass suite (`tests/test_bypass.py`, table in `docs/security/bypass-tests.md`). It found, and these fixes close:
