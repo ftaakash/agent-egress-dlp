@@ -80,6 +80,7 @@ def make_fake_pki(directory: Path, hosts: Iterable[str]) -> Path:
 
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 128  # the default (5) drops connections when many clients connect at once
 
     def __init__(self, name: str, ctx: ssl.SSLContext, owner: FakeUpstream) -> None:
         self.name = name

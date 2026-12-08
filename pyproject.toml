@@ -63,6 +63,7 @@ ignore = ["S101", "S603", "S607", "S404"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S105", "S106", "S108", "S310", "S311"]  # S311: seeded random test data
+"scripts/perf/*" = ["S310", "S311"]  # local fake servers only; seeded request mix
 
 [tool.mypy]
 python_version = "3.12"
