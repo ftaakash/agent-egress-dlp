@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.3 - 2026-12-09
+
+Security: four bypasses found by sending raw HTTP/1.1 and HTTP/2 through the proxy. Upgrade from 0.4.2 or
+earlier. Each was fixed with the test written first (`tests/test_bypass.py`, table in
+`docs/security/bypass-tests.md`); a value in any of these parts now blocks the request:
+
+- a value in a header **name** (HTTP/1.1 and HTTP/2), or in an HTTP/2 request **trailer**;
+- a value as the HTTP **method**;
+- a **percent-encoded** value in the URL, a header value or a form body (`%41KIA...`); a decoded copy is now
+  scanned too, and a `%40` email is still redacted in place;
+- a value as the **host name** the proxy connects to, with a harmless `Host` header: the request was forwarded
+  and the proxy's DNS lookup sent the value out. It is now blocked before any lookup; only blocking rules apply
+  to host names.
+
 ## 0.4.2 - 2026-12-08
 
 - Releases are published to PyPI by GitHub Actions (`.github/workflows/publish.yml`) through trusted

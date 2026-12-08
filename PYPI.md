@@ -93,11 +93,12 @@ decrypt that connection. [Full demo output](https://github.com/ftaakash/agent-eg
 | 🧩 **Per-process only** | Proxy and CA settings go to the agent's process tree only. No system proxy, trust store, firewall or persistent variable is touched, and session files are deleted on exit. |
 | 🌐 **Works with common clients** | Python, curl (including Windows Schannel curl), Node 24 and git pick up the settings automatically. |
 | 🚫 **Fails closed** | A request is blocked if inspection fails, if its body cannot be decoded, or if a value to redact is in a non-text body. |
-| 🔍 **Checks everything sent** | URL, every header and the body of each non-model request, compressed and chunked bodies, multipart uploads and outbound WebSocket messages. |
+| 🔍 **Checks everything sent** | URL, header names and values, method, trailers and body of each non-model request, including percent-encoded values, compressed and chunked bodies, multipart uploads and outbound WebSocket messages. |
 | 👀 **Tells the agent and you** | An `X-Egressguard` response header for the agent, a live line in your terminal for each event, never with the value itself. |
 | 📋 **Session digest** | `egressguard report` shows what left the machine per host and per rule, as text or Markdown for a pull request or audit. |
 | 🗝️ **No values in the log** | Matched values are stored only as keyed HMAC-SHA256 hashes; query strings are never logged. |
 | 📜 **Repository-safe policy** | Your own config can change anything; a `.egressguard.yml` from a cloned repository can only make the policy stricter. |
+| 🌍 **Checks the host name** | A secret used as the host name is blocked before the proxy looks it up, so it never reaches DNS. |
 | 🧱 **Never runs project files** | Programs are found on absolute `PATH` entries only, and the proxy starts with Python's `-P`, so nothing planted in the project folder runs. |
 
 ## What it detects
@@ -237,8 +238,8 @@ Reports hold no matched values.
 ## Security
 
 - **Tested against bypasses:** a [bypass test suite](https://github.com/ftaakash/agent-egress-dlp/blob/main/docs/security/bypass-tests.md) covers encodings,
-  compression, byte-order marks, look-alike hosts, fake TLS server names, a stopped proxy and slow-regex
-  inputs. Techniques it does not catch are listed there.
+  compression, byte-order marks, header names, methods, trailers, percent-encoding, secret host names,
+  look-alike hosts, fake TLS server names, a stopped proxy and slow-regex inputs. Techniques it does not catch are listed there.
 - **Checked on every push:** tests on Windows and Linux, dependency audit (pip-audit), Bandit and CodeQL.
 - **Published from CI:** new releases are built, tested and uploaded to PyPI by GitHub Actions through trusted
   publishing, with no stored token.
