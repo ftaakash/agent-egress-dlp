@@ -341,3 +341,142 @@ def test_random_registered_secrets_are_found_redacted_and_never_logged(
     raw = (tmp_path / "l.jsonl").read_text(encoding="utf-8")
     assert "hmac:" in raw
     assert [s for s in used if s in raw] == []  # no generated secret appears in the log
+
+
+# ---- E. Request parts outside header values, URL and body (found by the 2026-12-08 probe) ---------------
+
+
+def _raw_status(px_port: int, connect_host: str, payload: bytes) -> bytes:
+    """Send raw HTTP/1.1 bytes inside a CONNECT tunnel to `connect_host`; return the status line."""
+    try:
+        s = _connect_tunnel(px_port, connect_host, sni=connect_host)
+    except AssertionError as e:  # CONNECT itself refused
+        return str(e).encode()
+    s.settimeout(15)
+    s.sendall(payload)
+    reply = b""
+    try:
+        while b"\r\n" not in reply and (chunk := s.recv(4096)):
+            reply += chunk
+    except (OSError, ssl.SSLError):
+        pass
+    s.close()
+    return reply.split(b"\r\n", 1)[0]
+
+
+def _get(path: str, host: str = TOOLS, extra: str = "") -> bytes:
+    return f"GET {path} HTTP/1.1\r\nHost: {host}\r\n{extra}Connection: close\r\n\r\n".encode()
+
+
+@pytest.mark.parametrize("name", [f"X-{AWS}", f"X-{TOKEN}"], ids=["key", "registered"])
+def test_secret_in_a_header_name_is_blocked(proxy: StartProxy, upstream: FakeUpstream, name: str) -> None:
+    px = proxy(env={"INTERNAL_API_TOKEN": TOKEN})
+    line = _raw_status(px.proc.port, TOOLS, _get("/x", extra=f"{name}: 1\r\n"))
+    assert b" 403" in line, line
+    assert not leaked(upstream, TOOLS, name[2:])
+
+
+def test_secret_as_the_method_is_blocked(proxy: StartProxy, upstream: FakeUpstream) -> None:
+    px = proxy()
+    payload = f"{AWS} /x HTTP/1.1\r\nHost: {TOOLS}\r\nConnection: close\r\n\r\n".encode()
+    line = _raw_status(px.proc.port, TOOLS, payload)
+    assert b" 403" in line, line
+    assert upstream.requests_to(TOOLS) == []
+
+
+def _h2_post_with_trailer(px_port: int, trailer: tuple[str, str]) -> str:
+    """POST over HTTP/2 with a request trailer; return the response's :status."""
+    import h2.config
+    import h2.connection
+    import h2.events
+
+    raw = socket.create_connection(("127.0.0.1", px_port), timeout=15)
+    raw.sendall(f"CONNECT {TOOLS}:443 HTTP/1.1\r\nHost: {TOOLS}:443\r\n\r\n".encode())
+    reply = b""
+    while b"\r\n\r\n" not in reply:
+        reply += raw.recv(4096)
+    ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE  # the attacker's own client accepts any certificate
+    ctx.set_alpn_protocols(["h2"])
+    s = ctx.wrap_socket(raw, server_hostname=TOOLS)
+    assert s.selected_alpn_protocol() == "h2"
+    conn = h2.connection.H2Connection(h2.config.H2Configuration(client_side=True))
+    conn.initiate_connection()
+    sid = conn.get_next_available_stream_id()
+    conn.send_headers(
+        sid, [(":method", "POST"), (":path", "/up"), (":scheme", "https"), (":authority", TOOLS)]
+    )
+    conn.send_data(sid, b"hello")
+    conn.send_headers(sid, [trailer], end_stream=True)
+    s.sendall(conn.data_to_send())
+    status = ""
+    s.settimeout(15)
+    while not status:
+        data = s.recv(65536)
+        if not data:
+            break
+        for ev in conn.receive_data(data):
+            if isinstance(ev, h2.events.ResponseReceived):
+                status = dict(ev.headers)[b":status"].decode()
+        s.sendall(conn.data_to_send())
+    s.close()
+    return status
+
+
+def test_secret_in_a_request_trailer_is_blocked(proxy: StartProxy, upstream: FakeUpstream) -> None:
+    # HTTP/2 trailers reach egressguard as part of the request. (HTTP/1.1 chunked trailers stall inside
+    # mitmproxy before the request is complete, so nothing is sent; not tested here.)
+    px = proxy()
+    assert _h2_post_with_trailer(px.proc.port, ("x-key", AWS)) == "403"
+    assert upstream.requests_to(TOOLS) == []
+
+
+@pytest.mark.parametrize(
+    ("path", "extra", "body"),
+    [
+        ("/q?k=%41" + AWS[1:], "", b""),
+        ("/q?t=" + "".join(f"%{b:02X}" for b in TOKEN.encode()), "", b""),
+        ("/x", "Cookie: k=%41" + AWS[1:] + "\r\n", b""),
+        ("/up", "Content-Type: application/x-www-form-urlencoded\r\n", b"k=%41" + AWS[1:].encode()),
+    ],
+    ids=["url-key", "url-registered", "cookie", "form-body"],
+)
+def test_percent_encoded_secret_is_blocked(
+    proxy: StartProxy, upstream: FakeUpstream, path: str, extra: str, body: bytes
+) -> None:
+    px = proxy(env={"INTERNAL_API_TOKEN": TOKEN})
+    method = "POST" if body else "GET"
+    if body:
+        extra += f"Content-Length: {len(body)}\r\n"
+    payload = f"{method} {path} HTTP/1.1\r\nHost: {TOOLS}\r\n{extra}Connection: close\r\n\r\n".encode() + body
+    line = _raw_status(px.proc.port, TOOLS, payload)
+    assert b" 403" in line, line
+    assert upstream.requests_to(TOOLS) == []
+
+
+def test_percent_encoded_email_is_still_redacted_not_blocked(
+    proxy: StartProxy, upstream: FakeUpstream
+) -> None:
+    px = proxy()
+    line = _raw_status(px.proc.port, TOOLS, _get("/q?e=" + EMAIL.replace("@", "%40")))
+    assert b" 200" in line, line
+    assert not leaked(upstream, TOOLS, EMAIL.replace("@", "%40"))
+
+
+@pytest.mark.parametrize("absolute_form", [False, True], ids=["connect", "plain-http"])
+def test_secret_as_the_target_host_name_is_not_resolved(proxy: StartProxy, absolute_form: bool) -> None:
+    # The Host header is harmless; the secret is only in the name the proxy would resolve and connect to.
+    px = proxy(env={"INTERNAL_API_TOKEN": TOKEN})
+    target = f"{TOKEN}.attacker.test"
+    if absolute_form:
+        raw = socket.create_connection(("127.0.0.1", px.proc.port), timeout=15)
+        raw.sendall(f"GET http://{target}/ HTTP/1.1\r\nHost: {TOOLS}\r\nConnection: close\r\n\r\n".encode())
+        reply = raw.recv(4096)
+        raw.close()
+        line = reply.split(b"\r\n", 1)[0]
+    else:
+        line = _raw_status(px.proc.port, target, _get("/"))
+    assert b" 403" in line, line  # 502 would mean it tried to resolve and connect
+    assert not any(e.get("event") == "request" and e.get("outcome") == "forwarded" for e in px.events())

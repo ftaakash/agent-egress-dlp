@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from urllib.parse import unquote, unquote_plus
 
 from mitmproxy import ctx, http, tcp, tls
 from mitmproxy.proxy.server_hooks import ServerConnectionHookData
@@ -17,6 +18,22 @@ from .rules import Finding, Scanner, redact
 NOTICE_HEADER = "X-Egressguard"
 BLOCK_HEADER = NOTICE_HEADER  # name kept for compatibility
 _REDACTED_KEY = "egressguard_redacted"
+
+
+_FIXED_PLACES = (
+    "method",
+    "host",
+    "header-name:",
+    "trailer",
+    "url-decoded",
+    "header-decoded:",
+    "body-decoded",
+)
+
+
+def _fixed_place(where: str) -> bool:
+    """A request part whose value cannot be redacted in place."""
+    return where.startswith(_FIXED_PLACES)
 
 
 def _block(flow: http.HTTPFlow, text: str, notice: str = "blocked") -> None:
@@ -206,6 +223,7 @@ class EgressGuard:
 
         headers = list(req.headers.items(multi=True))
         all_findings = self.scanner.scan_request(req.path, headers, body)
+        all_findings += self._fixed_place_findings(flow, host, headers, body, all_findings)
         if text_ok and req.raw_content:
             # A misleading charset or byte-order mark can decode ASCII on the wire into other characters. Scan
             # the bytes too (Latin-1 maps each byte to one character); values only they show are judged from
@@ -226,22 +244,25 @@ class EgressGuard:
 
         blocking = [f for f in findings if act[f.rule] == "block"]
         redacting = [f for f in findings if act[f.rule] == "redact"]
-        not_text = not text_ok and any(f.where == "body" for f in redacting)
+        # A value that would be redacted, but sits where it cannot be rewritten (a body that is not text, a
+        # header name, the method, a trailer, a percent-decoded view), blocks the request instead.
+        unredactable = [f for f in redacting if (f.where == "body" and not text_ok) or _fixed_place(f.where)]
 
-        if blocking or not_text:
+        if blocking or unredactable:
             # Nothing of a blocked request is sent: findings that would only be redacted or logged are
             # recorded as "dropped" so the report does not count them as redactions.
             for f in findings:
                 action = act[f.rule] if f in blocking else "dropped"
-                if not blocking and f.where == "body" and act[f.rule] == "redact":
+                if not blocking and f in unredactable:
                     action = "block"
                 self._log_finding(f, action, host, method)
-            first = blocking[0] if blocking else next(f for f in redacting if f.where == "body")
-            reason = (
-                f"{first.rule} in {first.where}"
-                if blocking
-                else f"{first.rule} in a body that is not text and cannot be redacted"
-            )
+            first = blocking[0] if blocking else unredactable[0]
+            if blocking:
+                reason = f"{first.rule} in {first.where}"
+            elif first.where == "body":
+                reason = f"{first.rule} in a body that is not text and cannot be redacted"
+            else:
+                reason = f"{first.rule} in {first.where}, which cannot be redacted"
             self.log.write("request", host=host, method=method, path=log_path, outcome="blocked")
             _block(
                 flow,
@@ -258,6 +279,53 @@ class EgressGuard:
             flow.metadata[_REDACTED_KEY] = sorted({f.rule for f in redacting})
         outcome = "redacted" if redacting else "forwarded"
         self.log.write("request", host=host, method=method, path=log_path, outcome=outcome)
+
+    def _fixed_place_findings(
+        self,
+        flow: http.HTTPFlow,
+        host: str,
+        headers: list[tuple[str, str]],
+        body: str,
+        raw: list[Finding],
+    ) -> list[Finding]:
+        """Findings in parts of the request that cannot be rewritten in place.
+
+        The method, header names, trailers, the host name the proxy would connect to, and percent-decoded
+        copies of the URL, header values and form bodies (a server decodes `%41KIA...` to the key). A value
+        found only in a decoded copy is reported there; one also found in the raw text keeps its raw finding,
+        so a `%40` email is still redacted in place.
+        """
+        req = flow.request
+        scan = self.scanner.scan
+        out = scan(req.method, "method")
+        for name, _ in headers:
+            out += scan(name, f"header-name:{name}")
+        for name, value in req.trailers.items(multi=True) if req.trailers else []:
+            out += scan(name, f"trailer-name:{name}") + scan(value, f"trailer:{name}")
+
+        seen = {(f.rule, f.where) for f in raw}
+
+        def decoded(text: str, plain: str, base: str, where: str) -> None:
+            if plain != text:
+                out.extend(f for f in scan(plain, where) if (f.rule, base) not in seen)
+
+        if "%" in req.path:
+            decoded(req.path, unquote_plus(req.path), "url", "url-decoded")
+        for name, value in headers:
+            if "%" in value:
+                decoded(value, unquote(value), f"header:{name}", f"header-decoded:{name}")
+        content_type = req.headers.get("content-type", "").lower()
+        if "x-www-form-urlencoded" in content_type and ("%" in body or "+" in body):
+            decoded(body, unquote_plus(body), "body", "body-decoded")
+
+        # The host name: a value there would be sent out by the DNS lookup before any connection. Only
+        # blocking rules apply; a redact rule (such as the OS user name) cannot be removed from a host name,
+        # and blocking every site that contains it would break normal browsing.
+        for name in dict.fromkeys((host, req.host.lower())):
+            for f in scan(name, "host"):
+                if self.policy.actions[f.rule] == "block":
+                    out.append(f)
+        return out
 
     def _apply_redactions(self, flow: http.HTTPFlow, redacting: list[Finding], body: str) -> None:
         req = flow.request

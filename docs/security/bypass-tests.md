@@ -35,6 +35,23 @@ transforms a value on purpose; they do not occur when a value is sent as it was 
 | Chunked body, key split across chunks | caught | `test_chunked_body_is_inspected` |
 | 8 MB body with the key at the end | caught | `test_large_body_with_key_at_the_end` |
 
+## Request parts outside the URL, header values and body
+
+Found by sending raw HTTP/1.1 and HTTP/2 through the proxy to a server that records every byte (0.4.2). Each was
+fixed in 0.4.3 with the test written first. A value found in one of these parts blocks the request, since it
+cannot be redacted in place.
+
+| Technique | Result | Test |
+|---|---|---|
+| Value in a header **name** (`X-<token>: 1`), HTTP/1.1 and HTTP/2 | **fixed**: header names were not scanned | `test_secret_in_a_header_name_is_blocked` |
+| Value as the HTTP **method** (`AKIA... /x HTTP/1.1`) | **fixed**: the method was not scanned | `test_secret_as_the_method_is_blocked` |
+| Value in an HTTP/2 request **trailer** | **fixed**: trailers were not scanned | `test_secret_in_a_request_trailer_is_blocked` |
+| **Percent-encoded** value in the URL, a header value or a form body (`%41KIA...`, a token fully `%`-encoded) | **fixed**: key formats and registered values were matched on the encoded text only; a decoded copy is now scanned too | `test_percent_encoded_secret_is_blocked` |
+| `%40` email in the URL | caught, still **redacted** rather than blocked | `test_percent_encoded_email_is_still_redacted_not_blocked` |
+| Value as the **host name** the proxy connects to, with a harmless `Host` header (CONNECT or plain HTTP) | **fixed**: the request was forwarded and the proxy's DNS lookup sent the value out; it is now blocked before any lookup. Only blocking rules apply to host names | `test_secret_as_the_target_host_name_is_not_resolved` |
+| HTTP/1.1 chunked trailers | not sent: mitmproxy stalls on them before the request completes | (probe only) |
+| `charset=utf-7` body, JSON `.` escape | **gap**, same class as base64 and `@` | (probe only) |
+
 ## Passthrough and allowlist
 
 | Technique | Result | Test |
