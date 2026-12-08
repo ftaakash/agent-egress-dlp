@@ -14,6 +14,7 @@ from mitmproxy import ctx, http, tcp, tls
 from mitmproxy.proxy.server_hooks import ServerConnectionHookData
 
 from .eventlog import EventLog
+from .memory import MemoryReleaser
 from .policy import Policy
 from .rules import Finding, Scanner, redact
 
@@ -117,6 +118,7 @@ class EgressGuard:
         log: EventLog,
         resolve: dict[str, tuple[str, int]],
         ready_file: Path | None = None,
+        memory: MemoryReleaser | None = None,
     ) -> None:
         self.policy = policy
         self.scanner = scanner
@@ -124,6 +126,7 @@ class EgressGuard:
         self.resolve = {k.lower(): v for k, v in resolve.items()}
         self._unresolve = {v: k for k, v in self.resolve.items()}
         self.ready_file = ready_file
+        self.memory = memory if memory is not None else MemoryReleaser()
 
     def target_host(self, flow: http.HTTPFlow | tcp.TCPFlow) -> str:
         """The host the connection really goes to. Never the Host header, which the client controls."""
@@ -178,6 +181,9 @@ class EgressGuard:
             _block(
                 flow, "egressguard: internal error, request blocked (fail closed)\n", "blocked; reason=error"
             )
+        # Finished flows and their bodies sit in reference cycles; free them after large bodies, not only
+        # when the cycle collector comes round (egressguard.memory).
+        self.memory.add(len(flow.request.raw_content or b""))
 
     def response(self, flow: http.HTTPFlow) -> None:
         """Tell the client a request was redacted: a 200 alone would look as if nothing happened."""
