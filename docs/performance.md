@@ -58,7 +58,7 @@ Windows, private memory after each of the 15 rounds (MB): 151, 165, 189, 212, 23
 | Base64 of binary data (an image) | 29.7 ms | 2.3 ms (binary, not scanned) |
 | Base64 of text | 27.3 ms | 1.1 ms |
 
-Looking for split values (new since 0.4.4) adds, for the same bodies in the same order: 2.1, 11.2, 27.5, 40.6, 2.0, 2.0 ms. It
+Looking for split values (new in 0.4.5) adds, for the same bodies in the same order: 2.1, 11.2, 27.5, 40.6, 2.0, 2.0 ms. It
 grows with the number of fields: the form has 63,000 and the JSON 28,000 string values.
 
 When a body has a decoded copy that differs from it (percent-encoding, escapes, base64 of text), that copy is
@@ -81,6 +81,10 @@ scanned in under 2 s and decoded in under 0.5 s; the tests fail otherwise.
 Why: 0.4.3 scanned every text body twice, and left finished requests for Python's cycle collector, which counts
 objects rather than bytes, so large bodies piled up (Linux, with Python 3.12, settled near 410 MB). 0.4.4 scans a
 text body once and runs a full collection after every 64 MB of bodies (`src/egressguard/memory.py`).
+
+0.4.5 adds the split-value check. The same mix with 3,000 requests from 100 clients ran at 62.5 requests/s (p95
+2.0 s) on Windows, with 0 leaks and 0 unexpected outcomes. The large bodies in that mix are single long values;
+bodies with many fields cost more, as listed under "Scan cost".
 
 ## Limits of these numbers
 

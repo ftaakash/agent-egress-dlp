@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.5 - 2027-01-02
+
+Values sent with their case changed or split into parts are now caught.
 
 - **Changed case is caught** (security): registered values match in any case, and AWS key IDs also in lower case.
 - **Split values are caught** (security): a registered value whose parts sit in several fields of a request, or in

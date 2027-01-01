@@ -18,12 +18,12 @@ Run them with `python -m pytest tests/test_bypass.py tests/test_split.py -rxX`.
 | Base64 or URL-safe base64 value in the body, URL or a header | **fixed** in 0.4.4: each base64 run that decodes to text is scanned as well | `test_encoded_secret_is_blocked` |
 | Double URL-encoding (`%2540`), up to three layers | **fixed** in 0.4.4 | same |
 | Value written with JSON escapes (`\u0040` for `@`, `\u0041KIA...`) | **fixed** in 0.4.4 | same |
-| Registered value with its case changed, plain or base64-encoded | **fixed** (unreleased): registered values match in any case | `test_registered_secret_with_changed_case_is_caught`, `test_changed_case_is_blocked_by_the_proxy` |
-| AWS key ID in lower case | **fixed** (unreleased) | `test_lowercased_aws_key_is_caught` |
+| Registered value with its case changed, plain or base64-encoded | **fixed** in 0.4.5: registered values match in any case | `test_registered_secret_with_changed_case_is_caught`, `test_changed_case_is_blocked_by_the_proxy` |
+| AWS key ID in lower case | **fixed** in 0.4.5 | `test_lowercased_aws_key_is_caught` |
 
 ## Values split into parts
 
-All rows are new since 0.4.4 (unreleased). A match needs whole fields that fit together exactly, and it blocks the
+All fixes here are new in 0.4.5. A match needs whole fields that fit together exactly, and it blocks the
 request.
 
 | Technique | Result | Test |
