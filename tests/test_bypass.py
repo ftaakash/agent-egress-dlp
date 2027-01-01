@@ -17,6 +17,7 @@ import time
 import urllib.error
 import urllib.request
 import zlib
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -75,9 +76,48 @@ def test_gap_key_split_across_two_headers() -> None:
     assert s.scan(AWS[:10], "header:X-A") or s.scan(AWS[10:], "header:X-B")
 
 
-@pytest.mark.xfail(strict=True, reason=DOCUMENTED_GAP + " (registered values are exact, case-sensitive)")
-def test_gap_registered_secret_with_changed_case() -> None:
-    assert Scanner(registered=[TOKEN]).scan(TOKEN.upper(), "body")
+@pytest.mark.parametrize("change", [str.upper, str.title, str.swapcase], ids=["upper", "title", "swapped"])
+def test_registered_secret_with_changed_case_is_caught(change: Callable[[str], str]) -> None:
+    secret = "Fake-Service-tOKEN-4242/x"
+    s = Scanner(registered=[secret])
+    for sent in (change(secret), change(secret.replace("/", "%2F"))):
+        text = f"t={sent};"
+        [f] = s.scan(text, "body")
+        assert (f.rule, f.value) == ("registered_secret", sent)
+        assert redact(text, [f]) == "t=[REDACTED:registered_secret];"
+
+
+def test_changed_case_keeps_positions_in_text_whose_length_changes_when_lowered() -> None:
+    # "\u0130".lower() is two characters: positions found in a lowered copy would be off by one.
+    text = "\u0130\u0130 " + TOKEN.upper() + " end"
+    [f] = Scanner(registered=[TOKEN]).scan(text, "body")
+    assert redact(text, [f]) == "\u0130\u0130 [REDACTED:registered_secret] end"
+
+
+@pytest.mark.parametrize("secret", ["pass-\u0130stanbul-42", "\u039f\u0394\u039f\u03a3-key-42"])
+def test_registered_secret_with_unusual_letters_is_still_caught(secret: str) -> None:
+    for text in (secret, f"a{secret}b"):
+        assert [f.value for f in Scanner(registered=[secret]).scan(text, "body")] == [secret]
+
+
+def test_lowercased_aws_key_is_caught() -> None:
+    # AWS key IDs are all upper case, so the original can be recovered from a lower-case copy.
+    assert [f.rule for f in Scanner().scan(f"k={AWS.lower()}", "body")] == ["aws_access_key"]
+
+
+@pytest.mark.parametrize(
+    "text", ["asiapacificnortheast", "region=asiasoutheastregion2", "AKIA", "akiaiosfodnn"]
+)
+def test_ordinary_lower_case_words_are_not_aws_keys(text: str) -> None:
+    assert Scanner().scan(text, "body") == []
+
+
+def test_changed_case_is_blocked_by_the_proxy(proxy: StartProxy, upstream: FakeUpstream) -> None:
+    px = proxy(env={"INTERNAL_API_TOKEN": TOKEN})
+    for data in (TOKEN.upper().encode(), base64.b64encode(TOKEN.upper().encode())):
+        status, _ = send(f"https://{TOOLS}/up", proxy_port=px.proc.port, trust=px.trust, data=data)
+        assert status == 403
+    assert upstream.requests_to(TOOLS) == []
 
 
 # ---- B. Body transports through the real proxy -----------------------------------------------------------
