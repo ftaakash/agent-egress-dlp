@@ -1,4 +1,4 @@
-"""Time to scan one large body, and to build its decoded copies (README, Performance).
+"""Time to scan one large body, build its decoded copies and look for split values (README, Performance).
 
     python scripts/perf/scan_cost.py
 
@@ -18,6 +18,7 @@ from pathlib import Path
 from egressguard.addon import _decoded_views
 from egressguard.policy import Policy
 from egressguard.proxy import build_scanner
+from egressguard.split import SplitDetector, request_fields
 
 SIZE = 500_000
 
@@ -35,6 +36,7 @@ def main() -> None:
     work = Path(tempfile.mkdtemp(prefix="egscan-"))
     (work / ".env").write_text("SERVICE_TOKEN=fake-service-token-4242\n", encoding="utf-8")
     scanner = build_scanner(Policy.default(), work)
+    split = SplitDetector(scanner.registered)
     rng = random.Random(1)
     bodies = {
         "one repeated byte": "x" * SIZE,
@@ -52,6 +54,7 @@ def main() -> None:
                 "kb": len(text) // 1000,
                 "scan_ms": median_ms(lambda t: scanner.scan(t, "body"), text),
                 "decoded_copies_ms": median_ms(_decoded_views, text),
+                "split_values_ms": median_ms(lambda t: split.check(request_fields("/", [], t)), text),
             }
         )
     print(json.dumps(rows, indent=1))

@@ -276,8 +276,8 @@ with 100 clients queueing on it at once.
 
 - **Tested against bypasses:** a [bypass test suite](docs/security/bypass-tests.md) covers encodings,
   compression, byte-order marks, header names, methods, trailers, percent-encoding, base64, JSON escapes,
-  UTF-7, secret host names, look-alike hosts, fake TLS server names, a stopped proxy and slow inputs. The two
-  techniques it does not catch are listed there.
+  UTF-7, changed case, values split into parts, secret host names, look-alike hosts, fake TLS server names, a
+  stopped proxy and slow inputs. The techniques it does not catch are listed there.
 - **Checked on every push:** tests on Windows and Linux, dependency audit (pip-audit), Bandit and CodeQL.
 - **Published from CI:** new releases are built, tested and uploaded to PyPI by GitHub Actions through trusted
   publishing, with no stored token.
@@ -290,8 +290,11 @@ with 100 clients queueing on it at once.
   `Invoke-WebRequest`, `curl -q`, or libraries with their own HTTP agent. DNS lookups, git over SSH and other
   non-HTTP traffic never pass through the proxy. Clients that pin certificates fail rather than leak.
 - **Model traffic is not scanned.** A secret typed into a prompt reaches the model provider.
-- **Regex and exact match only.** Secrets split across fields, encrypted, or without a known format and not
-  registered are missed, as are encodings other than percent, JSON escapes, UTF-7 and base64.
+- **Regex and exact match only.** Secrets that are encrypted, or without a known format and not registered, are
+  missed, as are encodings other than percent, JSON escapes, UTF-7 and base64.
+- **Split values are caught only when whole fields join into the value.** Across requests, only the one that would
+  complete the value is blocked; the earlier parts have already left. Details and remaining gaps:
+  [bypass tests](docs/security/bypass-tests.md#values-split-into-parts).
 - `NO_PROXY` is removed for the agent, so local HTTP services also go through the proxy.
 - The per-session curl config replaces your `~/.curlrc` for that session and sets Schannel's revocation check to
   best effort.

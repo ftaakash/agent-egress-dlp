@@ -58,6 +58,9 @@ Windows, private memory after each of the 15 rounds (MB): 151, 165, 189, 212, 23
 | Base64 of binary data (an image) | 29.7 ms | 2.3 ms (binary, not scanned) |
 | Base64 of text | 27.3 ms | 1.1 ms |
 
+Looking for split values (new since 0.4.4) adds, for the same bodies in the same order: 2.1, 11.2, 27.5, 40.6, 2.0, 2.0 ms. It
+grows with the number of fields: the form has 63,000 and the JSON 28,000 string values.
+
 When a body has a decoded copy that differs from it (percent-encoding, escapes, base64 of text), that copy is
 scanned as well, which costs about one more scan.
 

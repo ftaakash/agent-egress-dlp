@@ -4,8 +4,9 @@
 test proves egressguard stops it; **fixed** means the suite found it getting through and it was fixed, with the
 test written first; **gap** means it still gets through, the limit is documented, and the test is marked as an
 expected failure (`xfail(strict=True)`), so it turns red if the gap is ever closed and this table must change.
+Values split into parts are tested in `tests/test_split.py`.
 
-Run them with `python -m pytest tests/test_bypass.py -rxX`.
+Run them with `python -m pytest tests/test_bypass.py tests/test_split.py -rxX`.
 
 ## Content and encodings
 
@@ -17,11 +18,32 @@ Run them with `python -m pytest tests/test_bypass.py -rxX`.
 | Base64 or URL-safe base64 value in the body, URL or a header | **fixed** in 0.4.4: each base64 run that decodes to text is scanned as well | `test_encoded_secret_is_blocked` |
 | Double URL-encoding (`%2540`), up to three layers | **fixed** in 0.4.4 | same |
 | Value written with JSON escapes (`\u0040` for `@`, `\u0041KIA...`) | **fixed** in 0.4.4 | same |
-| Value split across two headers or requests | **gap** | `test_gap_key_split_across_two_headers` |
-| Registered value with its case changed | **gap** (exact match by design) | `test_gap_registered_secret_with_changed_case` |
+| Registered value with its case changed, plain or base64-encoded | **fixed** (unreleased): registered values match in any case | `test_registered_secret_with_changed_case_is_caught`, `test_changed_case_is_blocked_by_the_proxy` |
+| AWS key ID in lower case | **fixed** (unreleased) | `test_lowercased_aws_key_is_caught` |
 
-The two remaining gaps follow from regex and exact-match detection (README, "Limits"): a value split across
-fields is never whole in one place, and a registered value with its case changed is a different value.
+## Values split into parts
+
+All rows are new since 0.4.4 (unreleased). A match needs whole fields that fit together exactly, and it blocks the
+request.
+
+| Technique | Result | Test |
+|---|---|---|
+| Registered value split over headers, cookies, path, query, JSON, form or text fields of one request, in any order | **fixed** | `test_registered_value_split_in_one_request_is_blocked` |
+| Registered value split across requests, in any order, also to different hosts | **fixed**: the request that would complete it is blocked; the earlier parts have already left | `test_registered_value_split_across_requests_blocks_the_last_part` |
+| AWS, GitHub, OpenAI or Stripe key split over consecutive fields of one request | **fixed** (Anthropic keys use the same check, without a test of their own) | `test_known_key_format_split_in_consecutive_fields_is_blocked` |
+| AWS key ID or classic GitHub token split in two, first part first, across requests | **fixed** | `test_fixed_length_key_split_across_two_requests_is_blocked` |
+| Parts that are also changed: reversed, hex, or with a label attached (`1-...`) | **gap** | `test_gap_split_across_requests` |
+| Parts of 3 characters or fewer | **gap** | same |
+| Registered value made of words, without a run of 8 or more letters and digits mixed, or shorter than 12 characters | **gap** (by design: ordinary fields assemble such values by chance) | same |
+| Unregistered key of variable length (Anthropic, OpenAI, Stripe), or any unregistered key in three or more parts, across requests | **gap**: register the value in `.env` or the environment to cover it | same |
+| WebSocket messages and raw TCP | **gap**: each message is scanned on its own | (not tested) |
+
+Ordinary traffic that resembles parts (a word next to a year, a URL next to a path, `"ASIA"` next to a code) is
+forwarded: `test_ordinary_values_that_resemble_parts_are_forwarded`,
+`test_ordinary_neighbouring_fields_are_forwarded`.
+
+No content check can close the remaining gaps in general: code that can rewrite a value freely can always find a
+form that is not recognised.
 
 ## Bodies and transport
 

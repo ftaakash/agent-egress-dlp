@@ -17,6 +17,8 @@ from .eventlog import EventLog
 from .memory import MemoryReleaser
 from .policy import Policy
 from .rules import Finding, Scanner, redact
+from .split import WHERE as SPLIT
+from .split import SplitDetector, request_fields
 
 # Response header that tells the client what egressguard did to its request. Never sent upstream.
 NOTICE_HEADER = "X-Egressguard"
@@ -32,6 +34,7 @@ _FIXED_PLACES = (
     "url-decoded",
     "header-decoded:",
     "body-decoded",
+    SPLIT,
 )
 
 
@@ -122,6 +125,7 @@ class EgressGuard:
     ) -> None:
         self.policy = policy
         self.scanner = scanner
+        self.split = SplitDetector(scanner.registered)
         self.log = log
         self.resolve = {k.lower(): v for k, v in resolve.items()}
         self._unresolve = {v: k for k, v in self.resolve.items()}
@@ -306,6 +310,10 @@ class EgressGuard:
             if hidden:
                 all_findings += hidden
                 text_ok = False
+        # Values that only appear when fields are put together, here or with parts sent earlier.
+        trailers = list(req.trailers.items(multi=True)) if req.trailers else []
+        split = self.split.check(request_fields(req.path, headers + trailers, body))
+        all_findings += split.findings
         findings = self._active(host, all_findings)
         act = self.policy.actions
 
@@ -313,6 +321,8 @@ class EgressGuard:
         # its host, but it is never written to the log in clear (security report F2).
         url_findings = [f for f in all_findings if f.where == "url"]
         log_path = redact(req.path, url_findings).split("?", 1)[0]
+        if split.findings:  # the path may hold some of the parts
+            log_path = f"/[REDACTED:{SPLIT}]"
 
         blocking = [f for f in findings if act[f.rule] == "block"]
         redacting = [f for f in findings if act[f.rule] == "redact"]
@@ -344,6 +354,7 @@ class EgressGuard:
             )
             return
 
+        self.split.remember(split, [rule for rule in act if self.policy.allowed(host, rule)])
         for f in findings:
             self._log_finding(f, act[f.rule], host, method)
         if redacting:

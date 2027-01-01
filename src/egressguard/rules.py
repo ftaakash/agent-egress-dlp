@@ -28,12 +28,7 @@ _FORMATS: dict[str, re.Pattern[str]] = {
         r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----(?:.*?-----END (?:[A-Z0-9]+ )*PRIVATE KEY-----)?",
         re.DOTALL,
     ),
-    # Key IDs are upper case, so a lower-case copy still gives the key away. That form is matched more
-    # strictly (the real alphabet, at least one digit, no `asia`) to avoid words like `asiapacificnortheast`.
-    "aws_access_key": re.compile(
-        r"(?<![A-Z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Z0-9])"
-        r"|(?<![A-Za-z0-9])akia(?=[a-z]{0,15}[2-7])[a-z2-7]{16}(?![A-Za-z0-9])"
-    ),
+    "aws_access_key": re.compile(r"(?<![A-Z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Z0-9])"),
     "github_token": re.compile(
         r"(?<![A-Za-z0-9_])(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{22,255})(?![A-Za-z0-9_])"
     ),
@@ -44,6 +39,11 @@ _FORMATS: dict[str, re.Pattern[str]] = {
         r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._+-]+(?:@|%40)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"
     ),
 }
+
+# AWS key IDs are upper case, so a lower-case copy still gives the key away. That form is matched more
+# strictly (the real alphabet, at least one digit, no `asia`): `asiapacificnortheast` is a word. It is
+# a pattern of its own, starting with a literal, because adding it to the one above slows every scan.
+_AWS_LOWER = re.compile(r"akia(?<![A-Za-z0-9]akia)(?=[a-z]{0,15}[2-7])[a-z2-7]{16}(?![A-Za-z0-9])")
 
 
 @dataclass(frozen=True)
@@ -116,6 +116,7 @@ class Scanner:
         self._patterns: list[tuple[str, re.Pattern[str]]] = []
         extra: dict[str, re.Pattern[str]] = {}
         values = {v for v in registered if len(v) >= MIN_SECRET_LEN}
+        self.registered = frozenset(values)
         if values:
             variants: set[str] = set()
             for v in values:
@@ -136,6 +137,8 @@ class Scanner:
             pat = _FORMATS.get(rule) or extra.get(rule)
             if pat is not None:
                 self._patterns.append((rule, pat))
+            if rule == "aws_access_key":
+                self._patterns.append((rule, _AWS_LOWER))
 
     def scan(self, text: str, where: str) -> list[Finding]:
         if not text:

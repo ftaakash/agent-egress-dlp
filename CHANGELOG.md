@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Changed case is caught** (security): registered values match in any case, and AWS key IDs also in lower case.
+- **Split values are caught** (security): a registered value whose parts sit in several fields of a request, or in
+  several requests, blocks the request that would complete it, whatever the order or host. Known key formats
+  split over consecutive fields of one request are caught too, and AWS key IDs and classic GitHub tokens also when
+  split in two across requests. Parts are kept in memory only. To keep ordinary traffic flowing, this covers
+  registered values of 12 or more characters with a random-looking run; what remains open is listed in
+  `docs/security/bypass-tests.md`.
+- The split check adds 2 to 40 ms per 500 KB body, depending on how many fields it has (`docs/performance.md`).
+
 ## 0.4.4 - 2026-12-09
 
 Faster, much lower memory under large uploads, and values hidden in common encodings are now caught. Measured

@@ -1,8 +1,7 @@
 """Bypass suite: each test tries to get a fake secret past egressguard.
 
-A test that passes means the technique is caught. A test marked `xfail(strict=True)` is a known, documented
-gap (see docs/security/bypass-tests.md): it must keep failing, so that if the gap is ever closed the marker is
-removed and the table updated. All values are fake.
+A test that passes means the technique is caught. Split values are in test_split.py; what still gets
+through is listed in docs/security/bypass-tests.md. All values are fake.
 """
 
 from __future__ import annotations
@@ -32,8 +31,6 @@ AWS = "AKIAIOSFODNN7EXAMPLE"
 EMAIL = "dev.user@example.com"
 TOKEN = "fake-service-token-4242"
 PASSTHROUGH = f"passthrough_hosts: [{MODEL}]\n"
-
-DOCUMENTED_GAP = "documented gap: docs/security/bypass-tests.md"
 
 
 def leaked(upstream: FakeUpstream, host: str, value: str) -> bool:
@@ -67,13 +64,7 @@ def test_registered_secret_url_encoded_is_caught() -> None:
     assert s.scan("v=p%40ss+word%2Fwith%26chars-123", "body")
 
 
-# ---- A'. Encodings it does not see through (known gaps) --------------------------------------------------
-
-
-@pytest.mark.xfail(strict=True, reason=DOCUMENTED_GAP + " (value split across fields)")
-def test_gap_key_split_across_two_headers() -> None:
-    s = Scanner()
-    assert s.scan(AWS[:10], "header:X-A") or s.scan(AWS[10:], "header:X-B")
+# ---- A'. Changed case (formerly a documented gap; split values are in test_split.py) -----------------------
 
 
 @pytest.mark.parametrize("change", [str.upper, str.title, str.swapcase], ids=["upper", "title", "swapped"])
